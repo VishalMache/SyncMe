@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "681755249735",
+    "project_id": "syncmeup-9aa2e",
+    "storage_bucket": "syncmeup-9aa2e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:681755249735:android:d676f9ed026fb279357562",
+        "android_client_info": {
+          "package_name": "com.syncup.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCb5lruxVvWP4IaqSjsPEv20klcb8R6lKA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

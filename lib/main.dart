@@ -1,0 +1,41 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'app.dart';
+import 'core/constants/supabase_constants.dart';
+import 'core/services/hive_service.dart';
+
+// Must be top-level — handles FCM messages when app is terminated/background
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+  // SOS and room event processing happens here when app is killed
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 1. Firebase — must be first
+  await Firebase.initializeApp();
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
+  // 2. Supabase
+  await Supabase.initialize(
+    url: SupabaseConstants.supabaseUrl,
+    anonKey: SupabaseConstants.supabaseAnonKey,
+  );
+
+  // 3. Hive — local cache for location + chat queue + prefs
+  await HiveService.init();
+
+  // ── Debug: verify Supabase credentials are loaded correctly ──
+  debugPrint('🔑 URL: ${SupabaseConstants.supabaseUrl}');
+  debugPrint('🔑 KEY LENGTH: ${SupabaseConstants.supabaseAnonKey.length}');
+  debugPrint(
+    '🔑 KEY START: ${SupabaseConstants.supabaseAnonKey.substring(0, 20)}',
+  );
+
+  runApp(const SyncUpApp());
+}
