@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../bloc/group_bloc.dart';
 
 class InviteScreen extends StatefulWidget {
@@ -107,7 +108,7 @@ class _InviteBody extends StatelessWidget {
         children: [
           const SizedBox(height: 16),
 
-          // Invite code card
+          // ── Invite code card ─────────────────────────────────────────────
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(28),
@@ -128,8 +129,6 @@ class _InviteBody extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Code display
                 GestureDetector(
                   onTap: () => _copyCode(context),
                   child: Container(
@@ -156,7 +155,6 @@ class _InviteBody extends StatelessWidget {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 12),
                 const Text(
                   'Tap code to copy',
@@ -170,9 +168,59 @@ class _InviteBody extends StatelessWidget {
             ),
           ),
 
+          const SizedBox(height: 16),
+
+          // ── QR Code card ─────────────────────────────────────────────────
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              children: [
+                const Text(
+                  'SCAN TO JOIN',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF7F8C8D),
+                    letterSpacing: 2.0,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                QrImageView(
+                  data: inviteLink,
+                  version: QrVersions.auto,
+                  size: 180,
+                  backgroundColor: Colors.white,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: Color(0xFF2C3E50),
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Color(0xFF2C3E50),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Point camera to scan',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 12,
+                    color: Color(0xFF7F8C8D),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           const SizedBox(height: 20),
 
-          // Action buttons
+          // ── Action buttons ───────────────────────────────────────────────
           Row(
             children: [
               Expanded(
@@ -204,7 +252,7 @@ class _InviteBody extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          // Refresh invite
+          // ── Refresh invite ───────────────────────────────────────────────
           TextButton.icon(
             onPressed: onRefresh,
             icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -216,7 +264,7 @@ class _InviteBody extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          // Instructions
+          // ── Instructions ─────────────────────────────────────────────────
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -276,9 +324,7 @@ class _ActionButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: isPrimary
-              ? const Color(0xFFFF8A65)
-              : Colors.white,
+          color: isPrimary ? const Color(0xFFFF8A65) : Colors.white,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isPrimary
@@ -300,8 +346,7 @@ class _ActionButton extends StatelessWidget {
                 fontFamily: 'Poppins',
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color:
-                    isPrimary ? Colors.white : const Color(0xFF2C3E50),
+                color: isPrimary ? Colors.white : const Color(0xFF2C3E50),
               ),
             ),
           ],
