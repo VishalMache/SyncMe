@@ -22,15 +22,22 @@ UserModel _$UserModelFromJson(Map<String, dynamic> json) {
 /// @nodoc
 mixin _$UserModel {
   String get id => throw _privateConstructorUsedError;
+  @JsonKey(name: 'google_uid')
   String get googleUid => throw _privateConstructorUsedError;
+  @JsonKey(name: 'display_name')
   String get displayName => throw _privateConstructorUsedError;
   String get email => throw _privateConstructorUsedError;
+  @JsonKey(name: 'avatar_url')
   String? get avatarUrl => throw _privateConstructorUsedError;
   String? get phone => throw _privateConstructorUsedError;
+  @JsonKey(name: 'fcm_token')
   String? get fcmToken => throw _privateConstructorUsedError;
+  @JsonKey(name: 'fcm_token_updated_at')
   DateTime? get fcmTokenUpdatedAt => throw _privateConstructorUsedError;
   String? get bio => throw _privateConstructorUsedError;
+  @JsonKey(name: 'created_at')
   DateTime get createdAt => throw _privateConstructorUsedError;
+  @JsonKey(name: 'updated_at')
   DateTime get updatedAt => throw _privateConstructorUsedError;
 
   /// Serializes this UserModel to a JSON map.
@@ -50,16 +57,16 @@ abstract class $UserModelCopyWith<$Res> {
   @useResult
   $Res call({
     String id,
-    String googleUid,
-    String displayName,
+    @JsonKey(name: 'google_uid') String googleUid,
+    @JsonKey(name: 'display_name') String displayName,
     String email,
-    String? avatarUrl,
+    @JsonKey(name: 'avatar_url') String? avatarUrl,
     String? phone,
-    String? fcmToken,
-    DateTime? fcmTokenUpdatedAt,
+    @JsonKey(name: 'fcm_token') String? fcmToken,
+    @JsonKey(name: 'fcm_token_updated_at') DateTime? fcmTokenUpdatedAt,
     String? bio,
-    DateTime createdAt,
-    DateTime updatedAt,
+    @JsonKey(name: 'created_at') DateTime createdAt,
+    @JsonKey(name: 'updated_at') DateTime updatedAt,
   });
 }
 
@@ -153,16 +160,16 @@ abstract class _$$UserModelImplCopyWith<$Res>
   @useResult
   $Res call({
     String id,
-    String googleUid,
-    String displayName,
+    @JsonKey(name: 'google_uid') String googleUid,
+    @JsonKey(name: 'display_name') String displayName,
     String email,
-    String? avatarUrl,
+    @JsonKey(name: 'avatar_url') String? avatarUrl,
     String? phone,
-    String? fcmToken,
-    DateTime? fcmTokenUpdatedAt,
+    @JsonKey(name: 'fcm_token') String? fcmToken,
+    @JsonKey(name: 'fcm_token_updated_at') DateTime? fcmTokenUpdatedAt,
     String? bio,
-    DateTime createdAt,
-    DateTime updatedAt,
+    @JsonKey(name: 'created_at') DateTime createdAt,
+    @JsonKey(name: 'updated_at') DateTime updatedAt,
   });
 }
 
@@ -248,16 +255,16 @@ class __$$UserModelImplCopyWithImpl<$Res>
 class _$UserModelImpl implements _UserModel {
   const _$UserModelImpl({
     required this.id,
-    required this.googleUid,
-    required this.displayName,
+    @JsonKey(name: 'google_uid') required this.googleUid,
+    @JsonKey(name: 'display_name') required this.displayName,
     required this.email,
-    this.avatarUrl,
+    @JsonKey(name: 'avatar_url') this.avatarUrl,
     this.phone,
-    this.fcmToken,
-    this.fcmTokenUpdatedAt,
+    @JsonKey(name: 'fcm_token') this.fcmToken,
+    @JsonKey(name: 'fcm_token_updated_at') this.fcmTokenUpdatedAt,
     this.bio,
-    required this.createdAt,
-    required this.updatedAt,
+    @JsonKey(name: 'created_at') required this.createdAt,
+    @JsonKey(name: 'updated_at') required this.updatedAt,
   });
 
   factory _$UserModelImpl.fromJson(Map<String, dynamic> json) =>
@@ -266,24 +273,31 @@ class _$UserModelImpl implements _UserModel {
   @override
   final String id;
   @override
+  @JsonKey(name: 'google_uid')
   final String googleUid;
   @override
+  @JsonKey(name: 'display_name')
   final String displayName;
   @override
   final String email;
   @override
+  @JsonKey(name: 'avatar_url')
   final String? avatarUrl;
   @override
   final String? phone;
   @override
+  @JsonKey(name: 'fcm_token')
   final String? fcmToken;
   @override
+  @JsonKey(name: 'fcm_token_updated_at')
   final DateTime? fcmTokenUpdatedAt;
   @override
   final String? bio;
   @override
+  @JsonKey(name: 'created_at')
   final DateTime createdAt;
   @override
+  @JsonKey(name: 'updated_at')
   final DateTime updatedAt;
 
   @override
@@ -350,16 +364,16 @@ class _$UserModelImpl implements _UserModel {
 abstract class _UserModel implements UserModel {
   const factory _UserModel({
     required final String id,
-    required final String googleUid,
-    required final String displayName,
+    @JsonKey(name: 'google_uid') required final String googleUid,
+    @JsonKey(name: 'display_name') required final String displayName,
     required final String email,
-    final String? avatarUrl,
+    @JsonKey(name: 'avatar_url') final String? avatarUrl,
     final String? phone,
-    final String? fcmToken,
-    final DateTime? fcmTokenUpdatedAt,
+    @JsonKey(name: 'fcm_token') final String? fcmToken,
+    @JsonKey(name: 'fcm_token_updated_at') final DateTime? fcmTokenUpdatedAt,
     final String? bio,
-    required final DateTime createdAt,
-    required final DateTime updatedAt,
+    @JsonKey(name: 'created_at') required final DateTime createdAt,
+    @JsonKey(name: 'updated_at') required final DateTime updatedAt,
   }) = _$UserModelImpl;
 
   factory _UserModel.fromJson(Map<String, dynamic> json) =
@@ -368,24 +382,31 @@ abstract class _UserModel implements UserModel {
   @override
   String get id;
   @override
+  @JsonKey(name: 'google_uid')
   String get googleUid;
   @override
+  @JsonKey(name: 'display_name')
   String get displayName;
   @override
   String get email;
   @override
+  @JsonKey(name: 'avatar_url')
   String? get avatarUrl;
   @override
   String? get phone;
   @override
+  @JsonKey(name: 'fcm_token')
   String? get fcmToken;
   @override
+  @JsonKey(name: 'fcm_token_updated_at')
   DateTime? get fcmTokenUpdatedAt;
   @override
   String? get bio;
   @override
+  @JsonKey(name: 'created_at')
   DateTime get createdAt;
   @override
+  @JsonKey(name: 'updated_at')
   DateTime get updatedAt;
 
   /// Create a copy of UserModel

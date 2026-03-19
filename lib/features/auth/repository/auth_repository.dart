@@ -8,16 +8,14 @@ class AuthRepository {
   final SupabaseClient _client = Supabase.instance.client;
 
   // ── 1. Sign in with Google ──────────────────────────────────────────────
-  // Uses implicit flow (response_type=token) to skip exchangeCodeForSession
-  // which was causing 401 Invalid API key errors during PKCE code exchange.
+  // Uses Supabase's default PKCE flow. The PKCE code verifier is stored by
+  // the Supabase SDK and verified when the callback deep link returns.
+  // Do NOT add response_type=token — that breaks PKCE state validation.
   Future<void> signInWithGoogle() async {
     await _client.auth.signInWithOAuth(
       OAuthProvider.google,
       redirectTo: 'com.syncup.app://login-callback/',
       authScreenLaunchMode: LaunchMode.externalApplication,
-      queryParams: {
-        'response_type': 'token', // implicit flow — no code exchange needed
-      },
     );
   }
 

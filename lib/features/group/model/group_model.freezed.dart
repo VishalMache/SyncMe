@@ -24,12 +24,19 @@ mixin _$GroupModel {
   String get id => throw _privateConstructorUsedError;
   String get name => throw _privateConstructorUsedError;
   String? get description => throw _privateConstructorUsedError;
+  @JsonKey(name: 'avatar_url')
   String? get avatarUrl => throw _privateConstructorUsedError;
+  @JsonKey(name: 'owner_id')
   String get ownerId => throw _privateConstructorUsedError;
+  @JsonKey(name: 'invite_code')
   String? get inviteCode => throw _privateConstructorUsedError;
+  @JsonKey(name: 'invite_link_token')
   String? get inviteLinkToken => throw _privateConstructorUsedError;
+  @JsonKey(name: 'max_members')
   int get maxMembers => throw _privateConstructorUsedError;
+  @JsonKey(name: 'created_at')
   DateTime get createdAt => throw _privateConstructorUsedError;
+  @JsonKey(name: 'updated_at')
   DateTime get updatedAt => throw _privateConstructorUsedError;
 
   /// Serializes this GroupModel to a JSON map.
@@ -53,13 +60,13 @@ abstract class $GroupModelCopyWith<$Res> {
     String id,
     String name,
     String? description,
-    String? avatarUrl,
-    String ownerId,
-    String? inviteCode,
-    String? inviteLinkToken,
-    int maxMembers,
-    DateTime createdAt,
-    DateTime updatedAt,
+    @JsonKey(name: 'avatar_url') String? avatarUrl,
+    @JsonKey(name: 'owner_id') String ownerId,
+    @JsonKey(name: 'invite_code') String? inviteCode,
+    @JsonKey(name: 'invite_link_token') String? inviteLinkToken,
+    @JsonKey(name: 'max_members') int maxMembers,
+    @JsonKey(name: 'created_at') DateTime createdAt,
+    @JsonKey(name: 'updated_at') DateTime updatedAt,
   });
 }
 
@@ -150,13 +157,13 @@ abstract class _$$GroupModelImplCopyWith<$Res>
     String id,
     String name,
     String? description,
-    String? avatarUrl,
-    String ownerId,
-    String? inviteCode,
-    String? inviteLinkToken,
-    int maxMembers,
-    DateTime createdAt,
-    DateTime updatedAt,
+    @JsonKey(name: 'avatar_url') String? avatarUrl,
+    @JsonKey(name: 'owner_id') String ownerId,
+    @JsonKey(name: 'invite_code') String? inviteCode,
+    @JsonKey(name: 'invite_link_token') String? inviteLinkToken,
+    @JsonKey(name: 'max_members') int maxMembers,
+    @JsonKey(name: 'created_at') DateTime createdAt,
+    @JsonKey(name: 'updated_at') DateTime updatedAt,
   });
 }
 
@@ -239,13 +246,13 @@ class _$GroupModelImpl implements _GroupModel {
     required this.id,
     required this.name,
     this.description,
-    this.avatarUrl,
-    required this.ownerId,
-    this.inviteCode,
-    this.inviteLinkToken,
-    this.maxMembers = 50,
-    required this.createdAt,
-    required this.updatedAt,
+    @JsonKey(name: 'avatar_url') this.avatarUrl,
+    @JsonKey(name: 'owner_id') required this.ownerId,
+    @JsonKey(name: 'invite_code') this.inviteCode,
+    @JsonKey(name: 'invite_link_token') this.inviteLinkToken,
+    @JsonKey(name: 'max_members') this.maxMembers = 50,
+    @JsonKey(name: 'created_at') required this.createdAt,
+    @JsonKey(name: 'updated_at') required this.updatedAt,
   });
 
   factory _$GroupModelImpl.fromJson(Map<String, dynamic> json) =>
@@ -258,19 +265,25 @@ class _$GroupModelImpl implements _GroupModel {
   @override
   final String? description;
   @override
+  @JsonKey(name: 'avatar_url')
   final String? avatarUrl;
   @override
+  @JsonKey(name: 'owner_id')
   final String ownerId;
   @override
+  @JsonKey(name: 'invite_code')
   final String? inviteCode;
   @override
+  @JsonKey(name: 'invite_link_token')
   final String? inviteLinkToken;
   @override
-  @JsonKey()
+  @JsonKey(name: 'max_members')
   final int maxMembers;
   @override
+  @JsonKey(name: 'created_at')
   final DateTime createdAt;
   @override
+  @JsonKey(name: 'updated_at')
   final DateTime updatedAt;
 
   @override
@@ -337,13 +350,13 @@ abstract class _GroupModel implements GroupModel {
     required final String id,
     required final String name,
     final String? description,
-    final String? avatarUrl,
-    required final String ownerId,
-    final String? inviteCode,
-    final String? inviteLinkToken,
-    final int maxMembers,
-    required final DateTime createdAt,
-    required final DateTime updatedAt,
+    @JsonKey(name: 'avatar_url') final String? avatarUrl,
+    @JsonKey(name: 'owner_id') required final String ownerId,
+    @JsonKey(name: 'invite_code') final String? inviteCode,
+    @JsonKey(name: 'invite_link_token') final String? inviteLinkToken,
+    @JsonKey(name: 'max_members') final int maxMembers,
+    @JsonKey(name: 'created_at') required final DateTime createdAt,
+    @JsonKey(name: 'updated_at') required final DateTime updatedAt,
   }) = _$GroupModelImpl;
 
   factory _GroupModel.fromJson(Map<String, dynamic> json) =
@@ -356,18 +369,25 @@ abstract class _GroupModel implements GroupModel {
   @override
   String? get description;
   @override
+  @JsonKey(name: 'avatar_url')
   String? get avatarUrl;
   @override
+  @JsonKey(name: 'owner_id')
   String get ownerId;
   @override
+  @JsonKey(name: 'invite_code')
   String? get inviteCode;
   @override
+  @JsonKey(name: 'invite_link_token')
   String? get inviteLinkToken;
   @override
+  @JsonKey(name: 'max_members')
   int get maxMembers;
   @override
+  @JsonKey(name: 'created_at')
   DateTime get createdAt;
   @override
+  @JsonKey(name: 'updated_at')
   DateTime get updatedAt;
 
   /// Create a copy of GroupModel

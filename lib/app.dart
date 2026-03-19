@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -8,10 +9,11 @@ import 'features/auth/repository/auth_repository.dart';
 import 'features/group/bloc/group_bloc.dart';
 import 'features/group/repository/group_repository.dart';
 import 'features/profile/bloc/profile_bloc.dart';
+import 'features/room/bloc/room_bloc.dart';
+import 'features/room/repository/room_repository.dart';
 
 class SyncUpApp extends StatefulWidget {
   const SyncUpApp({super.key});
-
   @override
   State<SyncUpApp> createState() => _SyncUpAppState();
 }
@@ -19,30 +21,42 @@ class SyncUpApp extends StatefulWidget {
 class _SyncUpAppState extends State<SyncUpApp> {
   late final AuthRepository _authRepository;
   late final GroupRepository _groupRepository;
+  late final RoomRepository _roomRepository;
   late final AuthBloc _authBloc;
   late final ProfileBloc _profileBloc;
   late final GroupBloc _groupBloc;
+  late final RoomBloc _roomBloc;
   late final GoRouter _router;
+  StreamSubscription<AuthState>? _authSubscription;
 
   @override
   void initState() {
     super.initState();
     _authRepository = AuthRepository();
     _groupRepository = GroupRepository();
+    _roomRepository = RoomRepository();
     _authBloc = AuthBloc(authRepository: _authRepository)
       ..add(const AuthStarted());
-    _profileBloc = ProfileBloc(authRepository: _authRepository)
-      ..add(const ProfileLoadRequested());
-    _groupBloc = GroupBloc(groupRepository: _groupRepository)
-      ..add(const GroupsLoadRequested());
+    _profileBloc = ProfileBloc(authRepository: _authRepository);
+    _groupBloc = GroupBloc(groupRepository: _groupRepository);
+    _roomBloc = RoomBloc(roomRepository: _roomRepository);
     _router = AppRouter.createRouter(_authBloc);
+    _authSubscription = _authBloc.stream.listen((state) {
+      if (state is AuthAuthenticated) {
+        _profileBloc.add(const ProfileLoadRequested());
+        _groupBloc.add(const GroupsLoadRequested());
+        debugPrint('✅ APP: profile + groups load triggered after auth');
+      }
+    });
   }
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _authBloc.close();
     _profileBloc.close();
     _groupBloc.close();
+    _roomBloc.close();
     super.dispose();
   }
 
@@ -53,7 +67,7 @@ class _SyncUpAppState extends State<SyncUpApp> {
         BlocProvider<AuthBloc>.value(value: _authBloc),
         BlocProvider<ProfileBloc>.value(value: _profileBloc),
         BlocProvider<GroupBloc>.value(value: _groupBloc),
-        // RoomBloc — Day 11
+        BlocProvider<RoomBloc>.value(value: _roomBloc),
       ],
       child: MaterialApp.router(
         title: 'SyncUp',

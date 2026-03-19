@@ -22,12 +22,16 @@ MemberModel _$MemberModelFromJson(Map<String, dynamic> json) {
 /// @nodoc
 mixin _$MemberModel {
   String get id => throw _privateConstructorUsedError;
+  @JsonKey(name: 'group_id')
   String get groupId => throw _privateConstructorUsedError;
+  @JsonKey(name: 'user_id')
   String get userId => throw _privateConstructorUsedError;
   String get role => throw _privateConstructorUsedError;
-  DateTime get joinedAt =>
-      throw _privateConstructorUsedError; // Joined from users table
+  @JsonKey(name: 'joined_at')
+  DateTime get joinedAt => throw _privateConstructorUsedError;
+  @JsonKey(name: 'display_name')
   String? get displayName => throw _privateConstructorUsedError;
+  @JsonKey(name: 'avatar_url')
   String? get avatarUrl => throw _privateConstructorUsedError;
   String? get phone => throw _privateConstructorUsedError;
 
@@ -50,12 +54,12 @@ abstract class $MemberModelCopyWith<$Res> {
   @useResult
   $Res call({
     String id,
-    String groupId,
-    String userId,
+    @JsonKey(name: 'group_id') String groupId,
+    @JsonKey(name: 'user_id') String userId,
     String role,
-    DateTime joinedAt,
-    String? displayName,
-    String? avatarUrl,
+    @JsonKey(name: 'joined_at') DateTime joinedAt,
+    @JsonKey(name: 'display_name') String? displayName,
+    @JsonKey(name: 'avatar_url') String? avatarUrl,
     String? phone,
   });
 }
@@ -135,12 +139,12 @@ abstract class _$$MemberModelImplCopyWith<$Res>
   @useResult
   $Res call({
     String id,
-    String groupId,
-    String userId,
+    @JsonKey(name: 'group_id') String groupId,
+    @JsonKey(name: 'user_id') String userId,
     String role,
-    DateTime joinedAt,
-    String? displayName,
-    String? avatarUrl,
+    @JsonKey(name: 'joined_at') DateTime joinedAt,
+    @JsonKey(name: 'display_name') String? displayName,
+    @JsonKey(name: 'avatar_url') String? avatarUrl,
     String? phone,
   });
 }
@@ -212,12 +216,12 @@ class __$$MemberModelImplCopyWithImpl<$Res>
 class _$MemberModelImpl implements _MemberModel {
   const _$MemberModelImpl({
     required this.id,
-    required this.groupId,
-    required this.userId,
+    @JsonKey(name: 'group_id') required this.groupId,
+    @JsonKey(name: 'user_id') required this.userId,
     required this.role,
-    required this.joinedAt,
-    this.displayName,
-    this.avatarUrl,
+    @JsonKey(name: 'joined_at') required this.joinedAt,
+    @JsonKey(name: 'display_name') this.displayName,
+    @JsonKey(name: 'avatar_url') this.avatarUrl,
     this.phone,
   });
 
@@ -227,17 +231,21 @@ class _$MemberModelImpl implements _MemberModel {
   @override
   final String id;
   @override
+  @JsonKey(name: 'group_id')
   final String groupId;
   @override
+  @JsonKey(name: 'user_id')
   final String userId;
   @override
   final String role;
   @override
+  @JsonKey(name: 'joined_at')
   final DateTime joinedAt;
-  // Joined from users table
   @override
+  @JsonKey(name: 'display_name')
   final String? displayName;
   @override
+  @JsonKey(name: 'avatar_url')
   final String? avatarUrl;
   @override
   final String? phone;
@@ -296,12 +304,12 @@ class _$MemberModelImpl implements _MemberModel {
 abstract class _MemberModel implements MemberModel {
   const factory _MemberModel({
     required final String id,
-    required final String groupId,
-    required final String userId,
+    @JsonKey(name: 'group_id') required final String groupId,
+    @JsonKey(name: 'user_id') required final String userId,
     required final String role,
-    required final DateTime joinedAt,
-    final String? displayName,
-    final String? avatarUrl,
+    @JsonKey(name: 'joined_at') required final DateTime joinedAt,
+    @JsonKey(name: 'display_name') final String? displayName,
+    @JsonKey(name: 'avatar_url') final String? avatarUrl,
     final String? phone,
   }) = _$MemberModelImpl;
 
@@ -311,16 +319,21 @@ abstract class _MemberModel implements MemberModel {
   @override
   String get id;
   @override
+  @JsonKey(name: 'group_id')
   String get groupId;
   @override
+  @JsonKey(name: 'user_id')
   String get userId;
   @override
   String get role;
   @override
-  DateTime get joinedAt; // Joined from users table
+  @JsonKey(name: 'joined_at')
+  DateTime get joinedAt;
   @override
+  @JsonKey(name: 'display_name')
   String? get displayName;
   @override
+  @JsonKey(name: 'avatar_url')
   String? get avatarUrl;
   @override
   String? get phone;

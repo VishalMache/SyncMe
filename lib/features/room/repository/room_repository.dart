@@ -1,0 +1,189 @@
+// ignore_for_file: use_null_aware_elements
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../model/room_model.dart';
+import '../model/room_member_model.dart';
+
+class RoomRepository {
+  final SupabaseClient _client = Supabase.instance.client;
+
+  String get _uid {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) throw Exception('User not authenticated');
+    return uid;
+  }
+
+  Future<RoomModel> createRoom({
+    required String groupId,
+    required String name,
+    String? description,
+    bool startImmediately = false,
+  }) async {
+    debugPrint('🔄 ROOM: creating "$name"...');
+    final response = await _client.from('rooms').insert({
+      'group_id': groupId,
+      'created_by': _uid,
+      'name': name,
+      'description': description,
+      'start_immediately': startImmediately,
+      'status': startImmediately ? 'active' : 'pending',
+      if (startImmediately) 'started_at': DateTime.now().toUtc().toIso8601String(),
+    }).select().single();
+
+    final room = RoomModel.fromJson(response);
+    debugPrint('✅ ROOM: created → ${room.id}');
+
+    await _client.from('room_members').insert({
+      'room_id': room.id,
+      'user_id': _uid,
+    });
+
+    await _generateRoomCode(room.id);
+    return room;
+  }
+
+  Future<String> _generateRoomCode(String roomId) async {
+    final response = await _client
+        .rpc('generate_room_code', params: {'p_room_id': roomId});
+    final data = Map<String, dynamic>.from(response as Map);
+    return data['room_code'].toString();
+  }
+
+  Future<RoomModel> getRoom(String roomId) async {
+    final response = await _client
+        .from('rooms')
+        .select()
+        .eq('id', roomId)
+        .single();
+    return RoomModel.fromJson(response);
+  }
+
+  Future<List<RoomModel>> getGroupRooms(String groupId) async {
+    final response = await _client
+        .from('rooms')
+        .select()
+        .eq('group_id', groupId)
+        .neq('status', 'ended')
+        .order('created_at', ascending: false);
+    return response.map<RoomModel>((r) => RoomModel.fromJson(r)).toList();
+  }
+
+  Future<RoomModel> joinRoomByCode(String roomCode) async {
+    final response = await _client
+        .from('rooms')
+        .select()
+        .eq('room_code', roomCode.toUpperCase().trim())
+        .maybeSingle();
+
+    if (response == null) throw Exception('Invalid room code');
+
+    final room = RoomModel.fromJson(response);
+    if (room.status == 'ended') throw Exception('This room has already ended');
+
+    final existing = await _client
+        .from('room_members')
+        .select()
+        .eq('room_id', room.id)
+        .eq('user_id', _uid)
+        .maybeSingle();
+
+    if (existing != null) return room;
+
+    await _client.from('room_members').insert({
+      'room_id': room.id,
+      'user_id': _uid,
+    });
+
+    debugPrint('✅ ROOM: joined ${room.name}');
+    return room;
+  }
+
+  Future<List<RoomMemberModel>> getRoomMembers(String roomId) async {
+    final response = await _client
+        .from('room_members')
+        .select('*, users(display_name, avatar_url)')
+        .eq('room_id', roomId)
+        .isFilter('left_at', null);
+
+    return response.map<RoomMemberModel>((row) {
+      final userData = row['users'] as Map<String, dynamic>? ?? {};
+      return RoomMemberModel.fromJson({
+        ...row,
+        'display_name': userData['display_name'],
+        'avatar_url': userData['avatar_url'],
+      });
+    }).toList();
+  }
+
+  Future<RoomModel> startRoom(String roomId) async {
+    await _client.rpc('transition_room_status', params: {
+      'p_room_id': roomId,
+      'p_new_status': 'active',
+    });
+    return getRoom(roomId);
+  }
+
+  Future<RoomModel> endRoom(String roomId) async {
+    await _client.rpc('transition_room_status', params: {
+      'p_room_id': roomId,
+      'p_new_status': 'ended',
+    });
+    return getRoom(roomId);
+  }
+
+  Future<void> leaveRoom(String roomId) async {
+    await _client
+        .from('room_members')
+        .update({'left_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('room_id', roomId)
+        .eq('user_id', _uid);
+  }
+
+  RealtimeChannel subscribeToRoom({
+    required String roomId,
+    required void Function(RoomModel) onRoomUpdate,
+    required void Function(List<RoomMemberModel>) onMembersUpdate,
+  }) {
+    final channel = _client.channel('room:$roomId');
+
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.update,
+      schema: 'public',
+      table: 'rooms',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'id',
+        value: roomId,
+      ),
+      callback: (payload) {
+        try {
+          onRoomUpdate(RoomModel.fromJson(payload.newRecord));
+        } catch (e) {
+          debugPrint('❌ ROOM: parse error → $e');
+        }
+      },
+    );
+
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'room_members',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'room_id',
+        value: roomId,
+      ),
+      callback: (payload) async {
+        final members = await getRoomMembers(roomId);
+        onMembersUpdate(members);
+      },
+    );
+
+    channel.subscribe();
+    return channel;
+  }
+
+  void unsubscribe(RealtimeChannel channel) {
+    _client.removeChannel(channel);
+  }
+}

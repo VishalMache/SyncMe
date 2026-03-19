@@ -22,16 +22,27 @@ RoomModel _$RoomModelFromJson(Map<String, dynamic> json) {
 /// @nodoc
 mixin _$RoomModel {
   String get id => throw _privateConstructorUsedError;
+  @JsonKey(name: 'group_id')
   String get groupId => throw _privateConstructorUsedError;
+  @JsonKey(name: 'created_by')
+  String get createdBy => throw _privateConstructorUsedError;
   String get name => throw _privateConstructorUsedError;
   String? get description => throw _privateConstructorUsedError;
-  String get status => throw _privateConstructorUsedError;
-  String get createdBy => throw _privateConstructorUsedError;
+  @JsonKey(name: 'room_code')
   String? get roomCode => throw _privateConstructorUsedError;
-  String? get roomLinkToken => throw _privateConstructorUsedError;
+  String get status => throw _privateConstructorUsedError;
+  @JsonKey(name: 'start_immediately')
+  bool get startImmediately => throw _privateConstructorUsedError;
+  @JsonKey(name: 'started_at')
   DateTime? get startedAt => throw _privateConstructorUsedError;
+  @JsonKey(name: 'ended_at')
   DateTime? get endedAt => throw _privateConstructorUsedError;
+  @JsonKey(name: 'max_members')
+  int get maxMembers => throw _privateConstructorUsedError;
+  @JsonKey(name: 'created_at')
   DateTime get createdAt => throw _privateConstructorUsedError;
+  @JsonKey(name: 'updated_at')
+  DateTime get updatedAt => throw _privateConstructorUsedError;
 
   /// Serializes this RoomModel to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -50,16 +61,18 @@ abstract class $RoomModelCopyWith<$Res> {
   @useResult
   $Res call({
     String id,
-    String groupId,
+    @JsonKey(name: 'group_id') String groupId,
+    @JsonKey(name: 'created_by') String createdBy,
     String name,
     String? description,
+    @JsonKey(name: 'room_code') String? roomCode,
     String status,
-    String createdBy,
-    String? roomCode,
-    String? roomLinkToken,
-    DateTime? startedAt,
-    DateTime? endedAt,
-    DateTime createdAt,
+    @JsonKey(name: 'start_immediately') bool startImmediately,
+    @JsonKey(name: 'started_at') DateTime? startedAt,
+    @JsonKey(name: 'ended_at') DateTime? endedAt,
+    @JsonKey(name: 'max_members') int maxMembers,
+    @JsonKey(name: 'created_at') DateTime createdAt,
+    @JsonKey(name: 'updated_at') DateTime updatedAt,
   });
 }
 
@@ -80,15 +93,17 @@ class _$RoomModelCopyWithImpl<$Res, $Val extends RoomModel>
   $Res call({
     Object? id = null,
     Object? groupId = null,
+    Object? createdBy = null,
     Object? name = null,
     Object? description = freezed,
-    Object? status = null,
-    Object? createdBy = null,
     Object? roomCode = freezed,
-    Object? roomLinkToken = freezed,
+    Object? status = null,
+    Object? startImmediately = null,
     Object? startedAt = freezed,
     Object? endedAt = freezed,
+    Object? maxMembers = null,
     Object? createdAt = null,
+    Object? updatedAt = null,
   }) {
     return _then(
       _value.copyWith(
@@ -100,6 +115,10 @@ class _$RoomModelCopyWithImpl<$Res, $Val extends RoomModel>
                 ? _value.groupId
                 : groupId // ignore: cast_nullable_to_non_nullable
                       as String,
+            createdBy: null == createdBy
+                ? _value.createdBy
+                : createdBy // ignore: cast_nullable_to_non_nullable
+                      as String,
             name: null == name
                 ? _value.name
                 : name // ignore: cast_nullable_to_non_nullable
@@ -108,22 +127,18 @@ class _$RoomModelCopyWithImpl<$Res, $Val extends RoomModel>
                 ? _value.description
                 : description // ignore: cast_nullable_to_non_nullable
                       as String?,
-            status: null == status
-                ? _value.status
-                : status // ignore: cast_nullable_to_non_nullable
-                      as String,
-            createdBy: null == createdBy
-                ? _value.createdBy
-                : createdBy // ignore: cast_nullable_to_non_nullable
-                      as String,
             roomCode: freezed == roomCode
                 ? _value.roomCode
                 : roomCode // ignore: cast_nullable_to_non_nullable
                       as String?,
-            roomLinkToken: freezed == roomLinkToken
-                ? _value.roomLinkToken
-                : roomLinkToken // ignore: cast_nullable_to_non_nullable
-                      as String?,
+            status: null == status
+                ? _value.status
+                : status // ignore: cast_nullable_to_non_nullable
+                      as String,
+            startImmediately: null == startImmediately
+                ? _value.startImmediately
+                : startImmediately // ignore: cast_nullable_to_non_nullable
+                      as bool,
             startedAt: freezed == startedAt
                 ? _value.startedAt
                 : startedAt // ignore: cast_nullable_to_non_nullable
@@ -132,9 +147,17 @@ class _$RoomModelCopyWithImpl<$Res, $Val extends RoomModel>
                 ? _value.endedAt
                 : endedAt // ignore: cast_nullable_to_non_nullable
                       as DateTime?,
+            maxMembers: null == maxMembers
+                ? _value.maxMembers
+                : maxMembers // ignore: cast_nullable_to_non_nullable
+                      as int,
             createdAt: null == createdAt
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
+                      as DateTime,
+            updatedAt: null == updatedAt
+                ? _value.updatedAt
+                : updatedAt // ignore: cast_nullable_to_non_nullable
                       as DateTime,
           )
           as $Val,
@@ -153,16 +176,18 @@ abstract class _$$RoomModelImplCopyWith<$Res>
   @useResult
   $Res call({
     String id,
-    String groupId,
+    @JsonKey(name: 'group_id') String groupId,
+    @JsonKey(name: 'created_by') String createdBy,
     String name,
     String? description,
+    @JsonKey(name: 'room_code') String? roomCode,
     String status,
-    String createdBy,
-    String? roomCode,
-    String? roomLinkToken,
-    DateTime? startedAt,
-    DateTime? endedAt,
-    DateTime createdAt,
+    @JsonKey(name: 'start_immediately') bool startImmediately,
+    @JsonKey(name: 'started_at') DateTime? startedAt,
+    @JsonKey(name: 'ended_at') DateTime? endedAt,
+    @JsonKey(name: 'max_members') int maxMembers,
+    @JsonKey(name: 'created_at') DateTime createdAt,
+    @JsonKey(name: 'updated_at') DateTime updatedAt,
   });
 }
 
@@ -182,15 +207,17 @@ class __$$RoomModelImplCopyWithImpl<$Res>
   $Res call({
     Object? id = null,
     Object? groupId = null,
+    Object? createdBy = null,
     Object? name = null,
     Object? description = freezed,
-    Object? status = null,
-    Object? createdBy = null,
     Object? roomCode = freezed,
-    Object? roomLinkToken = freezed,
+    Object? status = null,
+    Object? startImmediately = null,
     Object? startedAt = freezed,
     Object? endedAt = freezed,
+    Object? maxMembers = null,
     Object? createdAt = null,
+    Object? updatedAt = null,
   }) {
     return _then(
       _$RoomModelImpl(
@@ -202,6 +229,10 @@ class __$$RoomModelImplCopyWithImpl<$Res>
             ? _value.groupId
             : groupId // ignore: cast_nullable_to_non_nullable
                   as String,
+        createdBy: null == createdBy
+            ? _value.createdBy
+            : createdBy // ignore: cast_nullable_to_non_nullable
+                  as String,
         name: null == name
             ? _value.name
             : name // ignore: cast_nullable_to_non_nullable
@@ -210,22 +241,18 @@ class __$$RoomModelImplCopyWithImpl<$Res>
             ? _value.description
             : description // ignore: cast_nullable_to_non_nullable
                   as String?,
-        status: null == status
-            ? _value.status
-            : status // ignore: cast_nullable_to_non_nullable
-                  as String,
-        createdBy: null == createdBy
-            ? _value.createdBy
-            : createdBy // ignore: cast_nullable_to_non_nullable
-                  as String,
         roomCode: freezed == roomCode
             ? _value.roomCode
             : roomCode // ignore: cast_nullable_to_non_nullable
                   as String?,
-        roomLinkToken: freezed == roomLinkToken
-            ? _value.roomLinkToken
-            : roomLinkToken // ignore: cast_nullable_to_non_nullable
-                  as String?,
+        status: null == status
+            ? _value.status
+            : status // ignore: cast_nullable_to_non_nullable
+                  as String,
+        startImmediately: null == startImmediately
+            ? _value.startImmediately
+            : startImmediately // ignore: cast_nullable_to_non_nullable
+                  as bool,
         startedAt: freezed == startedAt
             ? _value.startedAt
             : startedAt // ignore: cast_nullable_to_non_nullable
@@ -234,9 +261,17 @@ class __$$RoomModelImplCopyWithImpl<$Res>
             ? _value.endedAt
             : endedAt // ignore: cast_nullable_to_non_nullable
                   as DateTime?,
+        maxMembers: null == maxMembers
+            ? _value.maxMembers
+            : maxMembers // ignore: cast_nullable_to_non_nullable
+                  as int,
         createdAt: null == createdAt
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
+                  as DateTime,
+        updatedAt: null == updatedAt
+            ? _value.updatedAt
+            : updatedAt // ignore: cast_nullable_to_non_nullable
                   as DateTime,
       ),
     );
@@ -248,16 +283,18 @@ class __$$RoomModelImplCopyWithImpl<$Res>
 class _$RoomModelImpl implements _RoomModel {
   const _$RoomModelImpl({
     required this.id,
-    required this.groupId,
+    @JsonKey(name: 'group_id') required this.groupId,
+    @JsonKey(name: 'created_by') required this.createdBy,
     required this.name,
     this.description,
-    required this.status,
-    required this.createdBy,
-    this.roomCode,
-    this.roomLinkToken,
-    this.startedAt,
-    this.endedAt,
-    required this.createdAt,
+    @JsonKey(name: 'room_code') this.roomCode,
+    this.status = 'pending',
+    @JsonKey(name: 'start_immediately') this.startImmediately = false,
+    @JsonKey(name: 'started_at') this.startedAt,
+    @JsonKey(name: 'ended_at') this.endedAt,
+    @JsonKey(name: 'max_members') this.maxMembers = 50,
+    @JsonKey(name: 'created_at') required this.createdAt,
+    @JsonKey(name: 'updated_at') required this.updatedAt,
   });
 
   factory _$RoomModelImpl.fromJson(Map<String, dynamic> json) =>
@@ -266,29 +303,43 @@ class _$RoomModelImpl implements _RoomModel {
   @override
   final String id;
   @override
+  @JsonKey(name: 'group_id')
   final String groupId;
+  @override
+  @JsonKey(name: 'created_by')
+  final String createdBy;
   @override
   final String name;
   @override
   final String? description;
   @override
-  final String status;
-  @override
-  final String createdBy;
-  @override
+  @JsonKey(name: 'room_code')
   final String? roomCode;
   @override
-  final String? roomLinkToken;
+  @JsonKey()
+  final String status;
   @override
+  @JsonKey(name: 'start_immediately')
+  final bool startImmediately;
+  @override
+  @JsonKey(name: 'started_at')
   final DateTime? startedAt;
   @override
+  @JsonKey(name: 'ended_at')
   final DateTime? endedAt;
   @override
+  @JsonKey(name: 'max_members')
+  final int maxMembers;
+  @override
+  @JsonKey(name: 'created_at')
   final DateTime createdAt;
+  @override
+  @JsonKey(name: 'updated_at')
+  final DateTime updatedAt;
 
   @override
   String toString() {
-    return 'RoomModel(id: $id, groupId: $groupId, name: $name, description: $description, status: $status, createdBy: $createdBy, roomCode: $roomCode, roomLinkToken: $roomLinkToken, startedAt: $startedAt, endedAt: $endedAt, createdAt: $createdAt)';
+    return 'RoomModel(id: $id, groupId: $groupId, createdBy: $createdBy, name: $name, description: $description, roomCode: $roomCode, status: $status, startImmediately: $startImmediately, startedAt: $startedAt, endedAt: $endedAt, maxMembers: $maxMembers, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 
   @override
@@ -298,21 +349,25 @@ class _$RoomModelImpl implements _RoomModel {
             other is _$RoomModelImpl &&
             (identical(other.id, id) || other.id == id) &&
             (identical(other.groupId, groupId) || other.groupId == groupId) &&
+            (identical(other.createdBy, createdBy) ||
+                other.createdBy == createdBy) &&
             (identical(other.name, name) || other.name == name) &&
             (identical(other.description, description) ||
                 other.description == description) &&
-            (identical(other.status, status) || other.status == status) &&
-            (identical(other.createdBy, createdBy) ||
-                other.createdBy == createdBy) &&
             (identical(other.roomCode, roomCode) ||
                 other.roomCode == roomCode) &&
-            (identical(other.roomLinkToken, roomLinkToken) ||
-                other.roomLinkToken == roomLinkToken) &&
+            (identical(other.status, status) || other.status == status) &&
+            (identical(other.startImmediately, startImmediately) ||
+                other.startImmediately == startImmediately) &&
             (identical(other.startedAt, startedAt) ||
                 other.startedAt == startedAt) &&
             (identical(other.endedAt, endedAt) || other.endedAt == endedAt) &&
+            (identical(other.maxMembers, maxMembers) ||
+                other.maxMembers == maxMembers) &&
             (identical(other.createdAt, createdAt) ||
-                other.createdAt == createdAt));
+                other.createdAt == createdAt) &&
+            (identical(other.updatedAt, updatedAt) ||
+                other.updatedAt == updatedAt));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -321,15 +376,17 @@ class _$RoomModelImpl implements _RoomModel {
     runtimeType,
     id,
     groupId,
+    createdBy,
     name,
     description,
-    status,
-    createdBy,
     roomCode,
-    roomLinkToken,
+    status,
+    startImmediately,
     startedAt,
     endedAt,
+    maxMembers,
     createdAt,
+    updatedAt,
   );
 
   /// Create a copy of RoomModel
@@ -349,16 +406,18 @@ class _$RoomModelImpl implements _RoomModel {
 abstract class _RoomModel implements RoomModel {
   const factory _RoomModel({
     required final String id,
-    required final String groupId,
+    @JsonKey(name: 'group_id') required final String groupId,
+    @JsonKey(name: 'created_by') required final String createdBy,
     required final String name,
     final String? description,
-    required final String status,
-    required final String createdBy,
-    final String? roomCode,
-    final String? roomLinkToken,
-    final DateTime? startedAt,
-    final DateTime? endedAt,
-    required final DateTime createdAt,
+    @JsonKey(name: 'room_code') final String? roomCode,
+    final String status,
+    @JsonKey(name: 'start_immediately') final bool startImmediately,
+    @JsonKey(name: 'started_at') final DateTime? startedAt,
+    @JsonKey(name: 'ended_at') final DateTime? endedAt,
+    @JsonKey(name: 'max_members') final int maxMembers,
+    @JsonKey(name: 'created_at') required final DateTime createdAt,
+    @JsonKey(name: 'updated_at') required final DateTime updatedAt,
   }) = _$RoomModelImpl;
 
   factory _RoomModel.fromJson(Map<String, dynamic> json) =
@@ -367,25 +426,38 @@ abstract class _RoomModel implements RoomModel {
   @override
   String get id;
   @override
+  @JsonKey(name: 'group_id')
   String get groupId;
+  @override
+  @JsonKey(name: 'created_by')
+  String get createdBy;
   @override
   String get name;
   @override
   String? get description;
   @override
-  String get status;
-  @override
-  String get createdBy;
-  @override
+  @JsonKey(name: 'room_code')
   String? get roomCode;
   @override
-  String? get roomLinkToken;
+  String get status;
   @override
+  @JsonKey(name: 'start_immediately')
+  bool get startImmediately;
+  @override
+  @JsonKey(name: 'started_at')
   DateTime? get startedAt;
   @override
+  @JsonKey(name: 'ended_at')
   DateTime? get endedAt;
   @override
+  @JsonKey(name: 'max_members')
+  int get maxMembers;
+  @override
+  @JsonKey(name: 'created_at')
   DateTime get createdAt;
+  @override
+  @JsonKey(name: 'updated_at')
+  DateTime get updatedAt;
 
   /// Create a copy of RoomModel
   /// with the given fields replaced by the non-null parameter values.

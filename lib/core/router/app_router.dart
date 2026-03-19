@@ -26,6 +26,7 @@ class AppRouter {
     '/splash',
     '/onboarding',
     '/login',
+    '/login-callback', // OAuth deep-link — handled by Supabase internally
   ];
 
   static GoRouter createRouter(AuthBloc authBloc) {
@@ -37,11 +38,11 @@ class AppRouter {
         final authState = authBloc.state;
         final isPublic = _publicRoutes.contains(state.matchedLocation);
 
-        // Still loading
+        // Still loading — don't redirect; let the current screen show its spinner.
+        // Redirecting to /splash here was causing the post-OAuth callback to
+        // get trapped: the router evaluated while AuthLoading was still set.
         if (authState is AuthLoading || authState is AuthInitial) {
-          // If they are already on a public route like /login, let them stay so they see the loading spinner
-          if (isPublic) return null;
-          return '/splash';
+          return null;
         }
 
         // Not authenticated — send to onboarding or login
@@ -75,6 +76,21 @@ class AppRouter {
           path: '/login',
           name: 'login',
           builder: (context, state) => const LoginScreen(),
+        ),
+        // Catches com.syncup.app://login-callback/... after Google OAuth.
+        // Supabase's internal app_links listener processes the token;
+        // once AuthAuthenticated fires the router navigates to /home.
+        GoRoute(
+          path: '/login-callback',
+          name: 'login-callback',
+          builder: (context, state) => const Scaffold(
+            backgroundColor: Color(0xFFE0F2F1),
+            body: Center(
+              child: CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF8A65)),
+              ),
+            ),
+          ),
         ),
         GoRoute(
           path: '/profile-setup',

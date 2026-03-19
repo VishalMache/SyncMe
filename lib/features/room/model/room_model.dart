@@ -1,3 +1,4 @@
+// ignore_for_file: invalid_annotation_target
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'room_model.freezed.dart';
@@ -7,16 +8,18 @@ part 'room_model.g.dart';
 class RoomModel with _$RoomModel {
   const factory RoomModel({
     required String id,
-    required String groupId,
+    @JsonKey(name: 'group_id') required String groupId,
+    @JsonKey(name: 'created_by') required String createdBy,
     required String name,
     String? description,
-    required String status,
-    required String createdBy,
-    String? roomCode,
-    String? roomLinkToken,
-    DateTime? startedAt,
-    DateTime? endedAt,
-    required DateTime createdAt,
+    @JsonKey(name: 'room_code') String? roomCode,
+    @Default('pending') String status,
+    @JsonKey(name: 'start_immediately') @Default(false) bool startImmediately,
+    @JsonKey(name: 'started_at') DateTime? startedAt,
+    @JsonKey(name: 'ended_at') DateTime? endedAt,
+    @JsonKey(name: 'max_members') @Default(50) int maxMembers,
+    @JsonKey(name: 'created_at') required DateTime createdAt,
+    @JsonKey(name: 'updated_at') required DateTime updatedAt,
   }) = _RoomModel;
 
   factory RoomModel.fromJson(Map<String, dynamic> json) =>

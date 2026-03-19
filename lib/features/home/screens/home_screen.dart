@@ -1,8 +1,10 @@
+// lib/features/home/screens/home_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../group/bloc/group_bloc.dart';
 import '../../group/model/group_model.dart';
+import '../../room/bloc/room_bloc.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,12 +31,22 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.person_rounded),
-            onPressed: () => context.push('/profile'),
+            onPressed: () async {
+              await context.push('/profile');
+              if (context.mounted) {
+                context.read<GroupBloc>().add(const GroupsLoadRequested());
+              }
+            },
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/group/create'),
+        onPressed: () async {
+          await context.push('/group/create');
+          if (context.mounted) {
+            context.read<GroupBloc>().add(const GroupsLoadRequested());
+          }
+        },
         backgroundColor: const Color(0xFFFF8A65),
         icon: const Icon(Icons.add_rounded, color: Colors.white),
         label: const Text(
@@ -46,59 +58,90 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
-      body: BlocBuilder<GroupBloc, GroupState>(
-        builder: (context, state) {
-          if (state is GroupLoading || state is GroupInitial) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (state is GroupError) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.error_outline,
-                      size: 48, color: Color(0xFF7F8C8D)),
-                  const SizedBox(height: 12),
-                  Text(state.message,
-                      style: const TextStyle(fontFamily: 'Poppins')),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: () => context
-                        .read<GroupBloc>()
-                        .add(const GroupsLoadRequested()),
-                    child: const Text('Retry'),
-                  ),
-                ],
+      body: BlocListener<RoomBloc, RoomState>(
+        listener: (context, state) {
+          if (state is RoomJoined) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Joined room successfully!')),
+            );
+            context.push('/room/${state.room.id}/lobby').then((_) {
+              if (context.mounted) {
+                context.read<GroupBloc>().add(const GroupsLoadRequested());
+              }
+            });
+          } else if (state is RoomError) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.message),
+                backgroundColor: const Color(0xFFC0392B),
               ),
             );
+          } else if (state is RoomInitial || state is RoomEnded) {
+            context.read<GroupBloc>().add(const GroupsLoadRequested());
           }
+        },
+        child: BlocBuilder<GroupBloc, GroupState>(
+          buildWhen: (previous, current) {
+            return ModalRoute.of(context)?.isCurrent == true;
+          },
+          builder: (context, state) {
+            if (state is GroupLoading || state is GroupInitial) {
+              return const Center(child: CircularProgressIndicator());
+            }
 
-          if (state is GroupsLoaded) {
-            if (state.groups.isEmpty) {
-              return _EmptyState(
-                onCreateTap: () => context.push('/group/create'),
+            if (state is GroupError) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline,
+                        size: 48, color: Color(0xFF7F8C8D)),
+                    const SizedBox(height: 12),
+                    Text(state.message,
+                        style: const TextStyle(fontFamily: 'Poppins')),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: () => context
+                          .read<GroupBloc>()
+                          .add(const GroupsLoadRequested()),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
               );
             }
 
-            return RefreshIndicator(
-              onRefresh: () async => context
-                  .read<GroupBloc>()
-                  .add(const GroupsLoadRequested()),
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-                itemCount: state.groups.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final group = state.groups[index];
-                  return _GroupTile(group: group);
-                },
-              ),
-            );
-          }
+            if (state is GroupsLoaded) {
+              if (state.groups.isEmpty) {
+                return _EmptyState(
+                  onCreateTap: () async {
+                    await context.push('/group/create');
+                    if (context.mounted) {
+                      context.read<GroupBloc>().add(const GroupsLoadRequested());
+                    }
+                  },
+                );
+              }
 
-          return const SizedBox.shrink();
-        },
+              return RefreshIndicator(
+                onRefresh: () async => context
+                    .read<GroupBloc>()
+                    .add(const GroupsLoadRequested()),
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                  itemCount: state.groups.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final group = state.groups[index];
+                    return _GroupTile(group: group);
+                  },
+                ),
+              );
+            }
+
+            return const SizedBox.shrink();
+          },
+        ),
       ),
     );
   }
@@ -163,7 +206,12 @@ class _GroupTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () => context.push('/group/${group.id}'),
+      onTap: () async {
+        await context.push('/group/${group.id}');
+        if (context.mounted) {
+          context.read<GroupBloc>().add(const GroupsLoadRequested());
+        }
+      },
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(

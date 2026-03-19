@@ -49,7 +49,9 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.syncup.app" android:host="login-callback" />
+                <data android:scheme="com.syncup.app"
+                      android:host="login-callback"
+                      android:path="/" />
             </intent-filter>
 
             <!-- Deep links: group invite + room join -->

@@ -162,6 +162,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     debugPrint('🔄 AUTH: onAuthStateChange → ${event.changeEvent}');
 
+    // Guard: ignore tokenRefreshed when already authenticated — avoids the
+    // double-fire (signedIn + tokenRefreshed) from Supabase after OAuth.
+    if (event.changeEvent == AuthChangeEvent.tokenRefreshed &&
+        state is AuthAuthenticated) {
+      debugPrint('ℹ️ AUTH: tokenRefreshed ignored — already authenticated');
+      return;
+    }
+
     if (event.changeEvent == AuthChangeEvent.signedIn ||
         event.changeEvent == AuthChangeEvent.tokenRefreshed) {
       if (state is AuthAuthenticated) {
@@ -180,6 +188,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         emit(AuthError(e.toString()));
       }
     } else if (event.changeEvent == AuthChangeEvent.signedOut ||
+        // ignore: deprecated_member_use
         event.changeEvent == AuthChangeEvent.userDeleted) {
       debugPrint('ℹ️ AUTH: signed out');
       emit(const AuthUnauthenticated());
