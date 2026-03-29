@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../bloc/room_bloc.dart';
 import '../model/room_member_model.dart';
 import '../model/room_model.dart';
+import '../../location/bloc/location_bloc.dart';
 
 class RoomLobbyScreen extends StatefulWidget {
   final String roomId;
@@ -74,7 +75,14 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Room has ended')),
           );
-          context.pop();
+          // Stop tracking when room ends
+          context.read<LocationBloc>().add(
+            const LocationTrackingStopped(),
+          );
+          context.read<LocationBloc>().add(
+            const LocationSubscriptionStopped(),
+          );
+          context.go('/home');
         } else if (state is RoomError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -354,6 +362,33 @@ class _LobbyBody extends StatelessWidget {
                       color: Color(0xFF27AE60),
                     )),
                 ],
+              ),
+            ),
+          if (room.status == 'active')
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: () => context.push('/room/${room.id}/map'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2C3E50),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  icon: const Icon(Icons.map_rounded),
+                  label: const Text(
+                    'Open Live Map',
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
               ),
             ),
         ],

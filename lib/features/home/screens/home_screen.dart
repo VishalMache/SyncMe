@@ -30,7 +30,13 @@ class _HomeScreenState extends State<HomeScreen> {
         foregroundColor: Colors.white,
         actions: [
           IconButton(
+            icon: const Icon(Icons.add_link_rounded),
+            tooltip: 'Join Group/Room',
+            onPressed: () => _showJoinSheet(context),
+          ),
+          IconButton(
             icon: const Icon(Icons.person_rounded),
+            tooltip: 'Profile',
             onPressed: () async {
               await context.push('/profile');
               if (context.mounted) {
@@ -58,28 +64,50 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
-      body: BlocListener<RoomBloc, RoomState>(
-        listener: (context, state) {
-          if (state is RoomJoined) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Joined room successfully!')),
-            );
-            context.push('/room/${state.room.id}/lobby').then((_) {
-              if (context.mounted) {
+      body: MultiBlocListener(
+        listeners: [
+          BlocListener<RoomBloc, RoomState>(
+            listener: (context, state) {
+              if (state is RoomJoined) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Joined room successfully!')),
+                );
+                context.push('/room/${state.room.id}/lobby').then((_) {
+                  if (context.mounted) {
+                    context.read<GroupBloc>().add(const GroupsLoadRequested());
+                  }
+                });
+              } else if (state is RoomError) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: const Color(0xFFC0392B),
+                  ),
+                );
+              } else if (state is RoomInitial || state is RoomEnded) {
                 context.read<GroupBloc>().add(const GroupsLoadRequested());
               }
-            });
-          } else if (state is RoomError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: const Color(0xFFC0392B),
-              ),
-            );
-          } else if (state is RoomInitial || state is RoomEnded) {
-            context.read<GroupBloc>().add(const GroupsLoadRequested());
-          }
-        },
+            },
+          ),
+          BlocListener<GroupBloc, GroupState>(
+            listener: (context, state) {
+              if (state is GroupJoined) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Joined group successfully!')),
+                );
+                context.read<GroupBloc>().add(const GroupsLoadRequested());
+                context.push('/group/${state.group.id}');
+              } else if (state is GroupError) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: const Color(0xFFC0392B),
+                  ),
+                );
+              }
+            },
+          ),
+        ],
         child: BlocBuilder<GroupBloc, GroupState>(
           buildWhen: (previous, current) {
             return ModalRoute.of(context)?.isCurrent == true;
@@ -141,6 +169,184 @@ class _HomeScreenState extends State<HomeScreen> {
 
             return const SizedBox.shrink();
           },
+        ),
+      ),
+    );
+  }
+
+  void _showJoinSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                margin: const EdgeInsets.only(top: 10),
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Join via Code',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF2C3E50),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    _JoinOptionBox(
+                      icon: Icons.group_add_rounded,
+                      title: 'Join a Group',
+                      subtitle: 'Enter a group invite code',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showCodeInputDialog(context, isGroup: true);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _JoinOptionBox(
+                      icon: Icons.meeting_room_rounded,
+                      title: 'Join a Room',
+                      subtitle: 'Enter a live tracking room code',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showCodeInputDialog(context, isGroup: false);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showCodeInputDialog(BuildContext context, {required bool isGroup}) {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isGroup ? 'Join Group' : 'Join Room',
+            style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold)),
+        content: TextField(
+          controller: controller,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            hintText: 'Enter 6-char code',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final code = controller.text.trim().toUpperCase();
+              if (code.isEmpty) return;
+              Navigator.pop(dialogContext);
+              if (isGroup) {
+                context.read<GroupBloc>().add(GroupJoinByCodeRequested(code));
+              } else {
+                context.read<RoomBloc>().add(RoomJoinByCodeRequested(code));
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF27AE60)),
+            child: const Text('Join', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _JoinOptionBox extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _JoinOptionBox({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          border: Border.all(color: Colors.grey[200]!),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF27AE60).withAlpha(25),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: const Color(0xFF27AE60)),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF2C3E50),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 13,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Colors.grey),
+          ],
         ),
       ),
     );

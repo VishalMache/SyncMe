@@ -1,9 +1,7 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-
 class SupabaseConstants {
-  // Project
-  static String get supabaseUrl => dotenv.env['SUPABASE_URL'] ?? '';
-  static String get supabaseAnonKey => dotenv.env['SUPABASE_ANON_KEY'] ?? '';
+  // Project - hardcoded for production
+  static const String supabaseUrl = 'https://rgicyohmwpcgxledkplo.supabase.co';
+  static const String supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJnaWN5b2htd3BjZ3hsZWRrcGxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI1NDg1MDEsImV4cCI6MjA4ODEyNDUwMX0.N2HzyU-QDaeWE5tpC0-465ZipDIB4G0lQl95uj7ALWI';
   // Tables
   static const String usersTable = 'users';
   static const String groupsTable = 'groups';

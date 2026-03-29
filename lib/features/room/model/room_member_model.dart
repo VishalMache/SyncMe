@@ -14,6 +14,7 @@ class RoomMemberModel with _$RoomMemberModel {
     @JsonKey(name: 'left_at') DateTime? leftAt,
     @JsonKey(name: 'display_name') String? displayName,
     @JsonKey(name: 'avatar_url') String? avatarUrl,
+    @JsonKey(name: 'phone') String? phone,
   }) = _RoomMemberModel;
 
   factory RoomMemberModel.fromJson(Map<String, dynamic> json) =>

@@ -34,6 +34,8 @@ mixin _$RoomMemberModel {
   String? get displayName => throw _privateConstructorUsedError;
   @JsonKey(name: 'avatar_url')
   String? get avatarUrl => throw _privateConstructorUsedError;
+  @JsonKey(name: 'phone')
+  String? get phone => throw _privateConstructorUsedError;
 
   /// Serializes this RoomMemberModel to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -60,6 +62,7 @@ abstract class $RoomMemberModelCopyWith<$Res> {
     @JsonKey(name: 'left_at') DateTime? leftAt,
     @JsonKey(name: 'display_name') String? displayName,
     @JsonKey(name: 'avatar_url') String? avatarUrl,
+    @JsonKey(name: 'phone') String? phone,
   });
 }
 
@@ -85,6 +88,7 @@ class _$RoomMemberModelCopyWithImpl<$Res, $Val extends RoomMemberModel>
     Object? leftAt = freezed,
     Object? displayName = freezed,
     Object? avatarUrl = freezed,
+    Object? phone = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -116,6 +120,10 @@ class _$RoomMemberModelCopyWithImpl<$Res, $Val extends RoomMemberModel>
                 ? _value.avatarUrl
                 : avatarUrl // ignore: cast_nullable_to_non_nullable
                       as String?,
+            phone: freezed == phone
+                ? _value.phone
+                : phone // ignore: cast_nullable_to_non_nullable
+                      as String?,
           )
           as $Val,
     );
@@ -139,6 +147,7 @@ abstract class _$$RoomMemberModelImplCopyWith<$Res>
     @JsonKey(name: 'left_at') DateTime? leftAt,
     @JsonKey(name: 'display_name') String? displayName,
     @JsonKey(name: 'avatar_url') String? avatarUrl,
+    @JsonKey(name: 'phone') String? phone,
   });
 }
 
@@ -163,6 +172,7 @@ class __$$RoomMemberModelImplCopyWithImpl<$Res>
     Object? leftAt = freezed,
     Object? displayName = freezed,
     Object? avatarUrl = freezed,
+    Object? phone = freezed,
   }) {
     return _then(
       _$RoomMemberModelImpl(
@@ -194,6 +204,10 @@ class __$$RoomMemberModelImplCopyWithImpl<$Res>
             ? _value.avatarUrl
             : avatarUrl // ignore: cast_nullable_to_non_nullable
                   as String?,
+        phone: freezed == phone
+            ? _value.phone
+            : phone // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -210,6 +224,7 @@ class _$RoomMemberModelImpl implements _RoomMemberModel {
     @JsonKey(name: 'left_at') this.leftAt,
     @JsonKey(name: 'display_name') this.displayName,
     @JsonKey(name: 'avatar_url') this.avatarUrl,
+    @JsonKey(name: 'phone') this.phone,
   });
 
   factory _$RoomMemberModelImpl.fromJson(Map<String, dynamic> json) =>
@@ -235,10 +250,13 @@ class _$RoomMemberModelImpl implements _RoomMemberModel {
   @override
   @JsonKey(name: 'avatar_url')
   final String? avatarUrl;
+  @override
+  @JsonKey(name: 'phone')
+  final String? phone;
 
   @override
   String toString() {
-    return 'RoomMemberModel(id: $id, roomId: $roomId, userId: $userId, joinedAt: $joinedAt, leftAt: $leftAt, displayName: $displayName, avatarUrl: $avatarUrl)';
+    return 'RoomMemberModel(id: $id, roomId: $roomId, userId: $userId, joinedAt: $joinedAt, leftAt: $leftAt, displayName: $displayName, avatarUrl: $avatarUrl, phone: $phone)';
   }
 
   @override
@@ -255,7 +273,8 @@ class _$RoomMemberModelImpl implements _RoomMemberModel {
             (identical(other.displayName, displayName) ||
                 other.displayName == displayName) &&
             (identical(other.avatarUrl, avatarUrl) ||
-                other.avatarUrl == avatarUrl));
+                other.avatarUrl == avatarUrl) &&
+            (identical(other.phone, phone) || other.phone == phone));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -269,6 +288,7 @@ class _$RoomMemberModelImpl implements _RoomMemberModel {
     leftAt,
     displayName,
     avatarUrl,
+    phone,
   );
 
   /// Create a copy of RoomMemberModel
@@ -297,6 +317,7 @@ abstract class _RoomMemberModel implements RoomMemberModel {
     @JsonKey(name: 'left_at') final DateTime? leftAt,
     @JsonKey(name: 'display_name') final String? displayName,
     @JsonKey(name: 'avatar_url') final String? avatarUrl,
+    @JsonKey(name: 'phone') final String? phone,
   }) = _$RoomMemberModelImpl;
 
   factory _RoomMemberModel.fromJson(Map<String, dynamic> json) =
@@ -322,6 +343,9 @@ abstract class _RoomMemberModel implements RoomMemberModel {
   @override
   @JsonKey(name: 'avatar_url')
   String? get avatarUrl;
+  @override
+  @JsonKey(name: 'phone')
+  String? get phone;
 
   /// Create a copy of RoomMemberModel
   /// with the given fields replaced by the non-null parameter values.

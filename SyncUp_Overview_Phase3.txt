@@ -1,0 +1,60 @@
+================================================================================
+                           SYNCUP - PROJECT OVERVIEW
+                              (Up to Phase 3)
+================================================================================
+
+1. WHAT THIS PROJECT ACTUALLY IS
+SyncUp is a high-performance, real-time group location-tracking application built with Flutter. It is designed similar to apps like Glympse or Life360, focusing on live, collaborative tracking during road trips, events, or meetups.
+
+The app uses an "ephemeral tracking" philosophy. It does not permanently record every footstep a user takes into a database. Instead, location coordinates are streamed in real-time between devices over a websocket channel. This guarantees massive cost savings, absolute privacy (no location database storage), and 60fps real-time map updates.
+
+
+2. CORE FEATURES & FRONTEND ARCHITECTURE (FLUTTER)
+The frontend utilizes the BLoC (Business Logic Component) pattern for highly detached, maintainable state management. Main feature sets include:
+
+A. Authentication & Profile
+- Users log in via email securely.
+- They set up a profile with a First Name, Phone Number, and a Photo Avatar.
+
+B. Groups & Rooms (The Core Hierarchy)
+- Groups: Persistent social circles. You can create a Group and invite others via a generated 6-character code (handled through the "Join" chain-link button on the home screen).
+- Rooms: Once a Group is ready to hit the road, the group owner creates an active "Room". Rooms are temporary, live-tracking sessions. Once everyone reaches their destination, the Room is "Ended", but the Group continues to exist for future trips.
+
+C. The Live Map Display
+- Renders a custom Silver-themed Google Map.
+- Tracks multiple members via custom dynamically drawn UI canvas markers. No clunky standard Google Map markers are used.
+- "Follow Me" toggle centers the camera on the user natively.
+- MemberDetailSheet: Tapping a pin brings up a slide-up menu showing their battery percentage, live calculated distance to you (via Geolocator), and a quick "Call" button that opens the phone's native dialer.
+
+D. Pin State System
+- Pins are drawn with color-coded rings based on battery: Green (>50%), Yellow (21-50%), Red (<20%).
+- SOS Pins: Throb brightly in Red when a member hits the emergency button.
+- Offline Pins: Turn to a faded, dashed grey circle automatically if the user hasn't successfully sent a heartbeat ping in 30 seconds.
+- Paused Pins: Turn solid grey with a 'Paused' label if a user chooses to temporarily freeze their sharing.
+
+E. Background Location & Offline Resilience
+- Implements a Foreground Service (`flutter_foreground_task`) preventing Android/iOS from killing the tracking when the phone screen is locked.
+- Monitors network status (`connectivity_plus`). If the car drives into a tunnel without service, the app stops broadcasting, physically pauses the OS location loop to save battery, and queues the un-sent locations locally up to 50 slots.
+- Upon reconnecting, the queue is cleared out, and the freshest possible location is instantly transmitted to correct the map.
+
+
+3. BACKEND & DATABASE ARCHITECTURE (SUPABASE)
+The backend is completely driven by Supabase (PostgreSQL + Realtime). Everything is heavily optimized to keep API calls as low as possible.
+
+A. The PostgreSQL Database Hierarchy
+- Table: `users` (id, email, display_name, phone, avatar_url)
+- Table: `groups` (id, name, owner_id, invite_code)
+- Table: `group_members` (group_id, user_id, role)
+- Table: `rooms` (id, group_id, status: active/ended)
+
+B. Avatar Storage
+- Supabase Storage buckets handle raw image uploads for Profile pictures and Group avatar pictures.
+
+C. The Supabase "Realtime" Broadcast Engine (The Magic)
+- The app DOES NOT write X, Y location coordinates to the PostgreSQL database every 15 seconds! Doing so would cause catastrophic Database IOPS billing.
+- Instead, when a Room goes active, all phones subscribe to a specific WebSocket Broadcast Channel (e.g., `room:1234:locations`).
+- Devices essentially "shout" their location payload '{ lat, long, battery, is_paused }' into the WebSocket every 15 seconds. 
+- Supabase acts as a router, instantly bouncing that shout down to every other phone listening in that specific room in milliseconds.
+- This results in a lightning-fast map that is cheap into the millions of pings, because no hard disks or databases are ever involved in the location sync process!
+
+================================================================================

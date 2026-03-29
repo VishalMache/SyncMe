@@ -35,6 +35,13 @@ class AppRouter {
       // Rebuild router when AuthBloc state changes
       refreshListenable: GoRouterAuthNotifier(authBloc),
       redirect: (context, state) {
+        // Handle Supabase custom scheme deep link (com.syncup.app://login-callback/)
+        // GoRouter sees the host as 'login-callback' and the path as '/' by default.
+        if (state.uri.scheme == 'com.syncup.app' &&
+            state.uri.host == 'login-callback') {
+          return '/login-callback';
+        }
+
         final authState = authBloc.state;
         final isPublic = _publicRoutes.contains(state.matchedLocation);
 

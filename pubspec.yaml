@@ -12,6 +12,13 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
 
+
+
+  battery_plus: ^6.0.0
+
+
+  connectivity_plus: ^6.1.1
+  
   share_plus: ^10.0.0   
 
   qr_flutter: ^4.1.0
@@ -30,6 +37,9 @@ dependencies:
 
   # Maps
   google_maps_flutter: ^2.9.0
+
+  # HTTP client (used by MapBloc for avatar fetch)
+  http: ^1.2.2
 
   # Location
   geolocator: ^13.0.2
@@ -50,7 +60,6 @@ dependencies:
   hive: ^2.2.3
 
   # Network
-  connectivity_plus: ^6.0.5
 
   # Auth
   google_sign_in: ^6.2.1
@@ -83,6 +92,7 @@ flutter:
 
   assets:
     - assets/fonts/
+    - assets/map_style_silver.json
 
   fonts:
     - family: Poppins

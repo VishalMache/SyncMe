@@ -18,6 +18,7 @@ _$RoomMemberModelImpl _$$RoomMemberModelImplFromJson(
       : DateTime.parse(json['left_at'] as String),
   displayName: json['display_name'] as String?,
   avatarUrl: json['avatar_url'] as String?,
+  phone: json['phone'] as String?,
 );
 
 Map<String, dynamic> _$$RoomMemberModelImplToJson(
@@ -30,4 +31,5 @@ Map<String, dynamic> _$$RoomMemberModelImplToJson(
   'left_at': instance.leftAt?.toIso8601String(),
   'display_name': instance.displayName,
   'avatar_url': instance.avatarUrl,
+  'phone': instance.phone,
 };

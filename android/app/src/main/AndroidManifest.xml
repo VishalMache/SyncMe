@@ -18,6 +18,7 @@
     <!-- Other -->
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
     <application
         android:label="SyncUp"
@@ -77,15 +78,18 @@
 
         </activity>
 
-        <!-- Foreground service declaration (required Android 14+) -->
         <service
-            android:name="com.ryanheise.foregroundservice.ForegroundService"
+            android:name="com.pravera.flutter_foreground_task.service.ForegroundTaskService"
             android:foregroundServiceType="location"
             android:exported="false"/>
 
         <meta-data
             android:name="flutterEmbedding"
             android:value="2"/>
+
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="AIzaSyDmk4yPve4vAqfn-v_jt9eXI59haumUN0s"/>
 
     </application>
 

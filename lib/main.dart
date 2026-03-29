@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'core/constants/supabase_constants.dart';
 import 'core/services/hive_service.dart';
+import 'core/services/foreground_location_service.dart';
 
 // Must be top-level — handles FCM messages when app is terminated/background
 @pragma('vm:entry-point')
@@ -17,7 +18,12 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await dotenv.load(fileName: ".env");
+  // Load .env if available (for local dev), but don't fail if missing (production)
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (_) {
+    // .env not found - using hardcoded constants
+  }
 
   // 1. Firebase — must be first
   await Firebase.initializeApp();
@@ -31,6 +37,9 @@ Future<void> main() async {
 
   // 3. Hive — local cache for location + chat queue + prefs
   await HiveService.init();
+
+  // 4. Foreground Service — handles location sharing when app is in background
+  ForegroundLocationService.initialize();
 
   // ── Debug: verify Supabase credentials are loaded correctly ──
   debugPrint('🔑 URL: ${SupabaseConstants.supabaseUrl}');

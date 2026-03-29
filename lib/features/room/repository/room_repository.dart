@@ -13,6 +13,7 @@ class RoomRepository {
     return uid;
   }
 
+  // ── 1. Create room ───────────────────────────────────────────────────────
   Future<RoomModel> createRoom({
     required String groupId,
     required String name,
@@ -20,6 +21,7 @@ class RoomRepository {
     bool startImmediately = false,
   }) async {
     debugPrint('🔄 ROOM: creating "$name"...');
+
     final response = await _client.from('rooms').insert({
       'group_id': groupId,
       'created_by': _uid,
@@ -33,15 +35,19 @@ class RoomRepository {
     final room = RoomModel.fromJson(response);
     debugPrint('✅ ROOM: created → ${room.id}');
 
+    // Auto-join creator
     await _client.from('room_members').insert({
       'room_id': room.id,
       'user_id': _uid,
     });
 
+    // Generate room code
     await _generateRoomCode(room.id);
+
     return room;
   }
 
+  // ── 2. Generate room code ────────────────────────────────────────────────
   Future<String> _generateRoomCode(String roomId) async {
     final response = await _client
         .rpc('generate_room_code', params: {'p_room_id': roomId});
@@ -49,6 +55,7 @@ class RoomRepository {
     return data['room_code'].toString();
   }
 
+  // ── 3. Get room ──────────────────────────────────────────────────────────
   Future<RoomModel> getRoom(String roomId) async {
     final response = await _client
         .from('rooms')
@@ -58,6 +65,7 @@ class RoomRepository {
     return RoomModel.fromJson(response);
   }
 
+  // ── 4. Get rooms for group ───────────────────────────────────────────────
   Future<List<RoomModel>> getGroupRooms(String groupId) async {
     final response = await _client
         .from('rooms')
@@ -65,9 +73,11 @@ class RoomRepository {
         .eq('group_id', groupId)
         .neq('status', 'ended')
         .order('created_at', ascending: false);
+
     return response.map<RoomModel>((r) => RoomModel.fromJson(r)).toList();
   }
 
+  // ── 5. Join room by code ─────────────────────────────────────────────────
   Future<RoomModel> joinRoomByCode(String roomCode) async {
     final response = await _client
         .from('rooms')
@@ -75,11 +85,17 @@ class RoomRepository {
         .eq('room_code', roomCode.toUpperCase().trim())
         .maybeSingle();
 
-    if (response == null) throw Exception('Invalid room code');
+    if (response == null) {
+      throw Exception('Invalid room code');
+    }
 
     final room = RoomModel.fromJson(response);
-    if (room.status == 'ended') throw Exception('This room has already ended');
 
+    if (room.status == 'ended') {
+      throw Exception('This room has already ended');
+    }
+
+    // Already a member?
     final existing = await _client
         .from('room_members')
         .select()
@@ -87,7 +103,10 @@ class RoomRepository {
         .eq('user_id', _uid)
         .maybeSingle();
 
-    if (existing != null) return room;
+    if (existing != null) {
+      debugPrint('✅ ROOM: already a member');
+      return room;
+    }
 
     await _client.from('room_members').insert({
       'room_id': room.id,
@@ -98,6 +117,7 @@ class RoomRepository {
     return room;
   }
 
+  // ── 6. Get room members ──────────────────────────────────────────────────
   Future<List<RoomMemberModel>> getRoomMembers(String roomId) async {
     final response = await _client
         .from('room_members')
@@ -115,30 +135,41 @@ class RoomRepository {
     }).toList();
   }
 
+  // ── 7. Start room (creator only) ─────────────────────────────────────────
   Future<RoomModel> startRoom(String roomId) async {
+    debugPrint('🔄 ROOM: starting $roomId...');
     await _client.rpc('transition_room_status', params: {
       'p_room_id': roomId,
       'p_new_status': 'active',
     });
-    return getRoom(roomId);
+    final room = await getRoom(roomId);
+    debugPrint('✅ ROOM: started → ${room.status}');
+    return room;
   }
 
+  // ── 8. End room (creator only) ───────────────────────────────────────────
   Future<RoomModel> endRoom(String roomId) async {
+    debugPrint('🔄 ROOM: ending $roomId...');
     await _client.rpc('transition_room_status', params: {
       'p_room_id': roomId,
       'p_new_status': 'ended',
     });
-    return getRoom(roomId);
+    final room = await getRoom(roomId);
+    debugPrint('✅ ROOM: ended');
+    return room;
   }
 
+  // ── 9. Leave room ────────────────────────────────────────────────────────
   Future<void> leaveRoom(String roomId) async {
     await _client
         .from('room_members')
         .update({'left_at': DateTime.now().toUtc().toIso8601String()})
         .eq('room_id', roomId)
         .eq('user_id', _uid);
+    debugPrint('✅ ROOM: left $roomId');
   }
 
+  // ── 10. Subscribe to room changes ────────────────────────────────────────
   RealtimeChannel subscribeToRoom({
     required String roomId,
     required void Function(RoomModel) onRoomUpdate,
@@ -146,6 +177,7 @@ class RoomRepository {
   }) {
     final channel = _client.channel('room:$roomId');
 
+    // Listen to room status changes
     channel.onPostgresChanges(
       event: PostgresChangeEvent.update,
       schema: 'public',
@@ -156,14 +188,17 @@ class RoomRepository {
         value: roomId,
       ),
       callback: (payload) {
+        debugPrint('🔄 ROOM: status update → ${payload.newRecord}');
         try {
-          onRoomUpdate(RoomModel.fromJson(payload.newRecord));
+          final room = RoomModel.fromJson(payload.newRecord);
+          onRoomUpdate(room);
         } catch (e) {
           debugPrint('❌ ROOM: parse error → $e');
         }
       },
     );
 
+    // Listen to member joins
     channel.onPostgresChanges(
       event: PostgresChangeEvent.insert,
       schema: 'public',
@@ -174,6 +209,7 @@ class RoomRepository {
         value: roomId,
       ),
       callback: (payload) async {
+        debugPrint('🔄 ROOM: member joined');
         final members = await getRoomMembers(roomId);
         onMembersUpdate(members);
       },

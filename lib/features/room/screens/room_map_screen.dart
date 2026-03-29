@@ -1,7 +1,422 @@
-import "package:flutter/material.dart";
-class RoomMapScreen extends StatelessWidget {
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../../core/services/location_service.dart';
+import '../bloc/map_bloc.dart';
+import '../bloc/room_bloc.dart';
+import '../../location/bloc/location_bloc.dart';
+import '../widgets/member_detail_sheet.dart';
+import '../model/room_member_model.dart';
+
+class RoomMapScreen extends StatefulWidget {
   final String roomId;
   const RoomMapScreen({super.key, required this.roomId});
+
   @override
-  Widget build(BuildContext context) => Scaffold(body: Center(child: Text("Map: $roomId")));
+  State<RoomMapScreen> createState() => _RoomMapScreenState();
+}
+
+class _RoomMapScreenState extends State<RoomMapScreen> {
+  GoogleMapController? _mapController;
+  String? _mapStyle;
+  late final MapBloc _mapBloc;
+  late final LocationBloc _locationBloc;
+  late final RoomBloc _roomBloc;
+
+  static const _initialZoom = 15.0;
+  static const _defaultLatLng = LatLng(18.5204, 73.8567); // Pune fallback
+
+  @override
+  void initState() {
+    super.initState();
+    _mapBloc = context.read<MapBloc>();
+    _locationBloc = context.read<LocationBloc>();
+    _roomBloc = context.read<RoomBloc>();
+
+    _loadMapStyle();
+    _mapBloc.add(MapSubscriptionStarted(widget.roomId));
+    _locationBloc.add(LocationTrackingStarted(widget.roomId));
+    _locationBloc.add(LocationSubscriptionStarted(widget.roomId));
+
+    // Seed member list immediately if already loaded
+    _seedMembers();
+
+    // Hook up marker taps to show the bottom sheet
+    context.read<LocationService>().onMarkerTap = (userId) {
+      if (!mounted) return;
+      final mapState = _mapBloc.state;
+      final roomState = _roomBloc.state;
+
+      final payload = mapState.rawLocations[userId] as Map<String, dynamic>?;
+      if (payload == null) return;
+
+      RoomMemberModel? member;
+      if (roomState is RoomLoaded) {
+        member = roomState.members.cast<RoomMemberModel?>().firstWhere(
+              (m) => m?.userId == userId,
+              orElse: () => null,
+            );
+      }
+
+      MemberDetailSheet.show(
+        context,
+        member: member,
+        payload: payload,
+        myLatLng: mapState.myLatLng,
+      );
+    };
+  }
+
+  void _seedMembers() {
+    final roomState = _roomBloc.state;
+    if (roomState is RoomLoaded && roomState.members.isNotEmpty) {
+      _mapBloc.add(MapMembersUpdated(roomState.members));
+    }
+  }
+
+  @override
+  void dispose() {
+    _mapBloc.add(const MapSubscriptionStopped());
+    _mapController?.dispose();
+    if (mounted) {
+      context.read<LocationService>().onMarkerTap = null;
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadMapStyle() async {
+    try {
+      final style = await rootBundle.loadString('assets/map_style_silver.json');
+      setState(() => _mapStyle = style);
+    } catch (e) {
+      debugPrint('⚠️ MAP: style load failed → $e');
+    }
+  }
+
+  void _onMapCreated(GoogleMapController controller) {
+    _mapController = controller;
+  }
+
+  Future<void> _moveToUser(LatLng target) async {
+    await _mapController?.animateCamera(
+      CameraUpdate.newLatLngZoom(target, _initialZoom),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocListener(
+      listeners: [
+        // Forward camera to user location
+        BlocListener<MapBloc, MapState>(
+          listenWhen: (prev, curr) =>
+              curr.followMyLocation &&
+              curr.myLatLng != null &&
+              curr.myLatLng != prev.myLatLng,
+          listener: (context, state) {
+            if (state.followMyLocation && state.myLatLng != null) {
+              _moveToUser(state.myLatLng!);
+            }
+          },
+        ),
+        // Feed updated member list into MapBloc for rich markers
+        BlocListener<RoomBloc, RoomState>(
+          listenWhen: (prev, curr) {
+            if (curr is! RoomLoaded) return false;
+            if (prev is! RoomLoaded) return true;
+            return prev.members != curr.members;
+          },
+          listener: (context, state) {
+            if (state is RoomLoaded) {
+              _mapBloc.add(MapMembersUpdated(state.members));
+            }
+          },
+        ),
+      ],
+      child: Scaffold(
+        body: BlocBuilder<MapBloc, MapState>(
+          builder: (context, mapState) {
+            final initialTarget = mapState.myLatLng ?? _defaultLatLng;
+
+            return Stack(
+              children: [
+                // ── Full screen map ──────────────────────────────────
+                GoogleMap(
+                  onMapCreated: _onMapCreated,
+                  style: _mapStyle,
+                  initialCameraPosition: CameraPosition(
+                    target: initialTarget,
+                    zoom: _initialZoom,
+                  ),
+                  markers: Set<Marker>.of(mapState.markers.values),
+                  myLocationEnabled: true,
+                  myLocationButtonEnabled: false,
+                  compassEnabled: true,
+                  mapToolbarEnabled: false,
+                  zoomControlsEnabled: false,
+                  buildingsEnabled: false,
+                ),
+
+                // ── Top bar ──────────────────────────────────────────
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 8,
+                  left: 12,
+                  right: 12,
+                  child: _TopBar(
+                    roomId: widget.roomId,
+                    memberCount: mapState.markers.length,
+                    onBack: () {
+                      _locationBloc.add(const LocationTrackingStopped());
+                      _locationBloc.add(const LocationSubscriptionStopped());
+                      context.pop();
+                    },
+                  ),
+                ),
+
+                // ── Bottom controls ──────────────────────────────────
+                Positioned(
+                  bottom: 32,
+                  right: 16,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Follow me toggle
+                      FloatingActionButton.small(
+                        heroTag: 'follow',
+                        backgroundColor: mapState.followMyLocation
+                            ? const Color(0xFFFF8A65)
+                            : Colors.white,
+                        onPressed: () =>
+                            _mapBloc.add(const MapCameraFollowToggled()),
+                        child: Icon(
+                          Icons.my_location_rounded,
+                          color: mapState.followMyLocation
+                              ? Colors.white
+                              : const Color(0xFF2C3E50),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // SOS button
+                      FloatingActionButton.small(
+                        heroTag: 'sos',
+                        backgroundColor: mapState.isSos
+                            ? Colors.white
+                            : const Color(0xFFC0392B),
+                        onPressed: () => _mapBloc.add(const MapSosToggled()),
+                        child: Icon(
+                          Icons.emergency_rounded,
+                          color: mapState.isSos
+                              ? const Color(0xFFC0392B)
+                              : Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Pause button
+                      FloatingActionButton.small(
+                        heroTag: 'pause',
+                        backgroundColor: mapState.isPaused
+                            ? const Color(0xFFFF8A65)
+                            : Colors.white,
+                        onPressed: () => _mapBloc.add(const MapPauseToggled()),
+                        child: Icon(
+                          mapState.isPaused
+                              ? Icons.play_arrow_rounded
+                              : Icons.pause_rounded,
+                          color: mapState.isPaused
+                              ? Colors.white
+                              : const Color(0xFF2C3E50),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // End room button (creator only)
+                      BlocBuilder<RoomBloc, RoomState>(
+                        builder: (context, roomState) {
+                          if (roomState is RoomLoaded &&
+                              roomState.room.createdBy ==
+                                  _currentUid()) {
+                            return FloatingActionButton(
+                              heroTag: 'end_room',
+                              backgroundColor: const Color(0xFFC0392B),
+                              onPressed: () => _confirmEnd(context),
+                              child: const Icon(Icons.stop_rounded,
+                                  color: Colors.white),
+                            );
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ── Member count pill ────────────────────────────────
+                Positioned(
+                  bottom: 32,
+                  left: 16,
+                  child: _MemberCountPill(
+                    count: mapState.markers.length,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  String _currentUid() =>
+      context.read<LocationBloc>().state is LocationTracking
+          ? (context.read<LocationBloc>().state as LocationTracking).roomId
+          : '';
+
+  Future<void> _confirmEnd(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('End Room',
+            style: TextStyle(
+                fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
+        content: const Text(
+            'End this room for everyone? This cannot be undone.',
+            style: TextStyle(fontFamily: 'Poppins')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFC0392B)),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('End Room',
+                style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      _roomBloc.add(RoomEndRequested(widget.roomId));
+      _locationBloc.add(const LocationTrackingStopped());
+      context.go('/home');
+    }
+  }
+}
+
+// ── Top bar ───────────────────────────────────────────────────────────────────
+
+class _TopBar extends StatelessWidget {
+  final String roomId;
+  final int memberCount;
+  final VoidCallback onBack;
+
+  const _TopBar({
+    required this.roomId,
+    required this.memberCount,
+    required this.onBack,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2C3E50).withAlpha(220),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: onBack,
+            child: const Icon(Icons.arrow_back_rounded,
+                color: Colors.white, size: 22),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'LIVE',
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                letterSpacing: 1.5,
+              ),
+            ),
+          ),
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFF27AE60),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.circle, color: Colors.white, size: 8),
+                const SizedBox(width: 4),
+                Text(
+                  '$memberCount',
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Member count pill ─────────────────────────────────────────────────────────
+
+class _MemberCountPill extends StatelessWidget {
+  final int count;
+  const _MemberCountPill({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withAlpha(30),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.people_rounded,
+              size: 16, color: Color(0xFF2C3E50)),
+          const SizedBox(width: 6),
+          Text(
+            '$count online',
+            style: const TextStyle(
+              fontFamily: 'Poppins',
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF2C3E50),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

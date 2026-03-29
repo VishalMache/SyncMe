@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -82,6 +83,7 @@ class GroupRoomsLoadRequested extends RoomEvent {
   List<Object?> get props => [groupId];
 }
 
+// Internal events from realtime
 class _RoomUpdated extends RoomEvent {
   final RoomModel room;
   const _RoomUpdated(this.room);
