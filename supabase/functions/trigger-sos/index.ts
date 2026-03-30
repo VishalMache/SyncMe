@@ -136,13 +136,13 @@ serve(async (req) => {
       .filter(Boolean) ?? [];
 
     const notifiedCount = await sendFcmNotification(tokens, {
-      type: "SOS",
+      type: "sos_alert",
       sos_event_id: sosEvent.id,
       room_id,
       triggered_by_name: user.user_metadata?.full_name ?? "A member",
       latitude: latitude.toString(),
       longitude: longitude.toString(),
-      timestamp: sosEvent.triggered_at,
+      triggered_at: sosEvent.triggered_at,
     });
 
     await supabase

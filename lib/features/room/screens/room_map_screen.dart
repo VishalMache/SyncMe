@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,7 +9,9 @@ import '../../../core/services/location_service.dart';
 import '../bloc/map_bloc.dart';
 import '../bloc/room_bloc.dart';
 import '../../location/bloc/location_bloc.dart';
+import '../../sos/bloc/sos_bloc.dart';
 import '../widgets/member_detail_sheet.dart';
+import '../widgets/sos_button_widget.dart';
 import '../model/room_member_model.dart';
 
 class RoomMapScreen extends StatefulWidget {
@@ -37,7 +40,9 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     _roomBloc = context.read<RoomBloc>();
 
     _loadMapStyle();
-    _mapBloc.add(MapSubscriptionStarted(widget.roomId));
+    // Start tracking FIRST — this creates the shared _broadcastChannel in
+    // LocationService. MapSubscriptionStarted is deferred to the BlocListener
+    // below so it always reuses that same channel (not a new orphaned one).
     _locationBloc.add(LocationTrackingStarted(widget.roomId));
     _locationBloc.add(LocationSubscriptionStarted(widget.roomId));
 
@@ -106,6 +111,14 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     );
   }
 
+  bool _hasAnySos(MapState mapState) {
+    if (mapState.isSos) return true;
+    for (final loc in mapState.rawLocations.values) {
+      if ((loc as Map<String, dynamic>)['is_sos'] == true) return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return MultiBlocListener(
@@ -120,6 +133,16 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
             if (state.followMyLocation && state.myLatLng != null) {
               _moveToUser(state.myLatLng!);
             }
+          },
+        ),
+        // Defer MapSubscriptionStarted until LocationTracking is active so
+        // MapBloc reuses the shared _broadcastChannel (not a new orphan).
+        BlocListener<LocationBloc, LocationState>(
+          listenWhen: (prev, curr) =>
+              prev is! LocationTracking && curr is LocationTracking,
+          listener: (context, state) {
+            debugPrint('✅ MAP SCREEN: LocationTracking active — starting MapSubscription');
+            _mapBloc.add(MapSubscriptionStarted(widget.roomId));
           },
         ),
         // Feed updated member list into MapBloc for rich markers
@@ -159,6 +182,16 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   zoomControlsEnabled: false,
                   buildingsEnabled: false,
                 ),
+
+                // ── SOS Overlay ──────────────────────────────────────
+                if (_hasAnySos(mapState))
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Container(
+                        color: const Color(0xFFC0392B).withAlpha(50),
+                      ),
+                    ),
+                  ),
 
                 // ── Top bar ──────────────────────────────────────────
                 Positioned(
@@ -200,20 +233,20 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // SOS button
+                      // Chat Button
                       FloatingActionButton.small(
-                        heroTag: 'sos',
-                        backgroundColor: mapState.isSos
-                            ? Colors.white
-                            : const Color(0xFFC0392B),
-                        onPressed: () => _mapBloc.add(const MapSosToggled()),
-                        child: Icon(
-                          Icons.emergency_rounded,
-                          color: mapState.isSos
-                              ? const Color(0xFFC0392B)
-                              : Colors.white,
+                        heroTag: 'chat',
+                        backgroundColor: Colors.white,
+                        onPressed: () => context.push('/room/${widget.roomId}/chat'),
+                        child: const Icon(
+                          Icons.chat_bubble_rounded,
+                          color: Color(0xFF2C3E50),
                         ),
                       ),
+                      const SizedBox(height: 12),
+
+                      // SOS Button (72dp FAB widget)
+                      SosButtonWidget(roomId: widget.roomId),
                       const SizedBox(height: 12),
 
                       // Pause button

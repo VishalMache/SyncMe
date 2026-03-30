@@ -85,6 +85,17 @@ class LocationService {
     _isPaused = false;
     debugPrint('🔄 LOCATION: starting tracking for room $roomId');
 
+    // Get initial position first so we don't wait for movement
+    try {
+      _lastPosition = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+      _cacheLastLocation(_lastPosition!);
+      debugPrint('📍 LOCATION: initial position locked');
+    } catch (e) {
+      debugPrint('⚠️ LOCATION: fetch initial position failed: $e');
+    }
+
     // Start position stream with distance filter
     final locationSettings = AndroidSettings(
       accuracy: LocationAccuracy.high,

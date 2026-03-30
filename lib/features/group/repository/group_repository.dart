@@ -158,11 +158,13 @@ class GroupRepository {
   }
 
   Future<GroupModel> joinGroupByCode(String inviteCode) async {
+    debugPrint('🔄 GROUP: joining with code "${inviteCode.toUpperCase().trim()}"');
     final groupResponse = await _client
         .from('groups')
         .select()
         .eq('invite_code', inviteCode.toUpperCase().trim())
         .maybeSingle();
+    debugPrint('🔄 GROUP: query result → $groupResponse');
     if (groupResponse == null) {
       throw Exception('Invalid or expired invite code');
     }

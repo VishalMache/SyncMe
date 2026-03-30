@@ -114,20 +114,25 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
 
               // Members list
               Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: members.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final member = members[index];
-                    return _MemberTile(
-                      member: member,
-                      isOwner: isOwner,
-                      isCurrentUser: member.userId == _currentUid,
-                      groupOwnerId: group.ownerId,
-                      onRemove: () => _confirmRemove(context, member),
-                    );
+                child: RefreshIndicator(
+                  onRefresh: () async {
+                    context.read<GroupBloc>().add(GroupLoadRequested(widget.groupId));
                   },
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: members.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final member = members[index];
+                      return _MemberTile(
+                        member: member,
+                        isOwner: isOwner,
+                        isCurrentUser: member.userId == _currentUid,
+                        groupOwnerId: group.ownerId,
+                        onRemove: () => _confirmRemove(context, member),
+                      );
+                    },
+                  ),
                 ),
               ),
             ],

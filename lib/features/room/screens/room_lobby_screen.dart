@@ -176,222 +176,227 @@ class _LobbyBody extends StatelessWidget {
             ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(room.name,
-                            style: const TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF2C3E50),
-                            )),
-                          if (room.description != null)
-                            Text(room.description!,
-                              style: const TextStyle(
-                                fontFamily: 'Poppins',
-                                fontSize: 13,
-                                color: Color(0xFF7F8C8D),
-                              )),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: _statusColor.withAlpha(30),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        room.status.toUpperCase(),
-                        style: TextStyle(
-                          fontFamily: 'Poppins',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _statusColor,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (room.roomCode != null) ...[
-                  const SizedBox(height: 16),
-                  const Divider(),
-                  const SizedBox(height: 16),
-                  const Text('ROOM CODE',
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF7F8C8D),
-                      letterSpacing: 2.0,
-                    )),
-                  const SizedBox(height: 8),
-                  GestureDetector(
-                    onTap: () => onCopyCode(room.roomCode!),
-                    child: Text(
-                      room.roomCode!,
-                      style: const TextStyle(
-                        fontFamily: 'Courier New',
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFFF8A65),
-                        letterSpacing: 8.0,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text('Tap to copy',
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 11,
-                      color: Color(0xFF7F8C8D),
-                    )),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              const Text('MEMBERS',
-                style: TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF7F8C8D),
-                  letterSpacing: 1.2,
-                )),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF8A65).withAlpha(30),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text('',
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFFFF8A65),
-                  )),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (members.isEmpty)
+      body: RefreshIndicator(
+        onRefresh: () async {
+          context.read<RoomBloc>().add(RoomLoadRequested(room.id));
+        },
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Center(
-                child: Text('Waiting for members to join...',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 14,
-                    color: Color(0xFF7F8C8D),
-                  )),
-              ),
-            )
-          else
-            ...members.map((m) => _MemberTile(
-              member: m,
-              isCurrentUser: m.userId == currentUid,
-              isCreator: m.userId == room.createdBy,
-            )),
-          const SizedBox(height: 32),
-          if (isCreator && room.status == 'pending')
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: ElevatedButton.icon(
-                onPressed: onStart,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF27AE60),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                icon: const Icon(Icons.play_arrow_rounded, size: 28),
-                label: const Text('Start Room',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  )),
-              ),
-            ),
-          if (room.status == 'active')
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFF27AE60).withAlpha(20),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF27AE60).withAlpha(80)),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              child: Column(
                 children: [
-                  Icon(Icons.circle, color: Color(0xFF27AE60), size: 12),
-                  SizedBox(width: 8),
-                  Text('Room is LIVE',
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF27AE60),
-                    )),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(room.name,
+                              style: const TextStyle(
+                                fontFamily: 'Poppins',
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF2C3E50),
+                              )),
+                            if (room.description != null)
+                              Text(room.description!,
+                                style: const TextStyle(
+                                  fontFamily: 'Poppins',
+                                  fontSize: 13,
+                                  color: Color(0xFF7F8C8D),
+                                )),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: _statusColor.withAlpha(30),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          room.status.toUpperCase(),
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _statusColor,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (room.roomCode != null) ...[
+                    const SizedBox(height: 16),
+                    const Divider(),
+                    const SizedBox(height: 16),
+                    const Text('ROOM CODE',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF7F8C8D),
+                        letterSpacing: 2.0,
+                      )),
+                    const SizedBox(height: 8),
+                    GestureDetector(
+                      onTap: () => onCopyCode(room.roomCode!),
+                      child: Text(
+                        room.roomCode!,
+                        style: const TextStyle(
+                          fontFamily: 'Courier New',
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFFF8A65),
+                          letterSpacing: 8.0,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text('Tap to copy',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 11,
+                        color: Color(0xFF7F8C8D),
+                      )),
+                  ],
                 ],
               ),
             ),
-          if (room.status == 'active')
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: SizedBox(
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                const Text('MEMBERS',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF7F8C8D),
+                    letterSpacing: 1.2,
+                  )),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF8A65).withAlpha(30),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text('${members.length}',
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFFF8A65),
+                    )),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (members.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Center(
+                  child: Text('Waiting for members to join...',
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 14,
+                      color: Color(0xFF7F8C8D),
+                    )),
+                ),
+              )
+            else
+              ...members.map((m) => _MemberTile(
+                member: m,
+                isCurrentUser: m.userId == currentUid,
+                isCreator: m.userId == room.createdBy,
+              )),
+            const SizedBox(height: 32),
+            if (isCreator && room.status == 'pending')
+              SizedBox(
                 width: double.infinity,
-                height: 52,
+                height: 56,
                 child: ElevatedButton.icon(
-                  onPressed: () => context.push('/room/${room.id}/map'),
+                  onPressed: onStart,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2C3E50),
+                    backgroundColor: const Color(0xFF27AE60),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  icon: const Icon(Icons.map_rounded),
-                  label: const Text(
-                    'Open Live Map',
+                  icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                  label: const Text('Start Room',
                     style: TextStyle(
                       fontFamily: 'Poppins',
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      fontSize: 15,
+                    )),
+                ),
+              ),
+            if (room.status == 'active')
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF27AE60).withAlpha(20),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFF27AE60).withAlpha(80)),
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.circle, color: Color(0xFF27AE60), size: 12),
+                    SizedBox(width: 8),
+                    Text('Room is LIVE',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF27AE60),
+                      )),
+                  ],
+                ),
+              ),
+            if (room.status == 'active')
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    onPressed: () => context.push('/room/${room.id}/map'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2C3E50),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    icon: const Icon(Icons.map_rounded),
+                    label: const Text(
+                      'Open Live Map',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

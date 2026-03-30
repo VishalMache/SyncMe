@@ -16,7 +16,9 @@ import 'core/services/location_service.dart';
 import 'core/widgets/offline_banner.dart';
 import 'features/location/bloc/location_bloc.dart';
 import 'features/room/bloc/map_bloc.dart';
-
+import 'features/sos/bloc/sos_bloc.dart';
+import 'features/chat/bloc/chat_bloc.dart';
+import 'features/chat/repository/chat_repository.dart';
 class SyncUpApp extends StatefulWidget {
   const SyncUpApp({super.key});
 
@@ -28,14 +30,17 @@ class _SyncUpAppState extends State<SyncUpApp> {
   late final AuthRepository _authRepository;
   late final GroupRepository _groupRepository;
   late final RoomRepository _roomRepository;
+  late final ChatRepository _chatRepository;
   late final ConnectivityService _connectivityService;
   late final LocationService _locationService;
   late final AuthBloc _authBloc;
   late final ProfileBloc _profileBloc;
   late final GroupBloc _groupBloc;
   late final RoomBloc _roomBloc;
+  late final ChatBloc _chatBloc;
   late final LocationBloc _locationBloc;
   late final MapBloc _mapBloc;
+  late final SosBloc _sosBloc;
   late final GoRouter _router;
   StreamSubscription<AuthState>? _authSubscription;
 
@@ -45,6 +50,7 @@ class _SyncUpAppState extends State<SyncUpApp> {
     _authRepository = AuthRepository();
     _groupRepository = GroupRepository();
     _roomRepository = RoomRepository();
+    _chatRepository = ChatRepository();
     _connectivityService = ConnectivityService();
     _locationService = LocationService(connectivityService: _connectivityService);
 
@@ -55,8 +61,13 @@ class _SyncUpAppState extends State<SyncUpApp> {
     _profileBloc = ProfileBloc(authRepository: _authRepository);
     _groupBloc = GroupBloc(groupRepository: _groupRepository);
     _roomBloc = RoomBloc(roomRepository: _roomRepository);
+    _chatBloc = ChatBloc(
+      chatRepository: _chatRepository,
+      connectivityService: _connectivityService,
+    );
     _locationBloc = LocationBloc(locationService: _locationService);
     _mapBloc = MapBloc(locationService: _locationService);
+    _sosBloc = SosBloc(locationService: _locationService);
     _router = AppRouter.createRouter(_authBloc);
 
     // Load profile + groups only AFTER the user is authenticated.
@@ -76,8 +87,10 @@ class _SyncUpAppState extends State<SyncUpApp> {
     _profileBloc.close();
     _groupBloc.close();
     _roomBloc.close();
+    _chatBloc.close();
     _locationBloc.close();
     _mapBloc.close();
+    _sosBloc.close();
     _connectivityService.dispose();
     super.dispose();
   }
@@ -99,8 +112,10 @@ class _SyncUpAppState extends State<SyncUpApp> {
         BlocProvider<ProfileBloc>.value(value: _profileBloc),
         BlocProvider<GroupBloc>.value(value: _groupBloc),
         BlocProvider<RoomBloc>.value(value: _roomBloc),
+        BlocProvider<ChatBloc>.value(value: _chatBloc),
         BlocProvider<LocationBloc>.value(value: _locationBloc),
         BlocProvider<MapBloc>.value(value: _mapBloc),
+        BlocProvider<SosBloc>.value(value: _sosBloc),
       ],
       child: MaterialApp.router(
         title: 'SyncUp',
