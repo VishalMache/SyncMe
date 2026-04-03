@@ -15,9 +15,11 @@ abstract class LocationEvent extends Equatable {
 
 class LocationTrackingStarted extends LocationEvent {
   final String roomId;
-  const LocationTrackingStarted(this.roomId);
+  final String? displayName;
+  final String? avatarUrl;
+  const LocationTrackingStarted(this.roomId, {this.displayName, this.avatarUrl});
   @override
-  List<Object?> get props => [roomId];
+  List<Object?> get props => [roomId, displayName, avatarUrl];
 }
 
 class LocationTrackingStopped extends LocationEvent {
@@ -126,7 +128,11 @@ class LocationBloc extends Bloc<LocationEvent, LocationState> {
     Emitter<LocationState> emit,
   ) async {
     try {
-      await _locationService.startTracking(event.roomId);
+      await _locationService.startTracking(
+        event.roomId,
+        displayName: event.displayName,
+        avatarUrl: event.avatarUrl,
+      );
       emit(LocationTracking(roomId: event.roomId));
       debugPrint('✅ LOCATION BLOC: tracking started → ${event.roomId}');
     } catch (e) {

@@ -157,7 +157,31 @@ class GroupRepository {
     };
   }
 
+  Future<Map<String, dynamic>> rotateInviteCode(String groupId) async {
+    final response = await _client
+        .rpc('generate_group_invite', params: {'p_group_id': groupId});
+    
+    if (response == null) {
+      throw Exception('Failed to rotate invite code');
+    }
+    
+    return response as Map<String, dynamic>;
+  }
+
+  DateTime? _lastJoinAttempt;
+  static const Duration _joinCooldown = Duration(seconds: 3);
+
   Future<GroupModel> joinGroupByCode(String inviteCode) async {
+    // Rate limiting check
+    if (_lastJoinAttempt != null) {
+      final timeSinceLastAttempt = DateTime.now().difference(_lastJoinAttempt!);
+      if (timeSinceLastAttempt < _joinCooldown) {
+        final remainingSeconds = (_joinCooldown - timeSinceLastAttempt).inSeconds;
+        throw Exception('Please wait $remainingSeconds seconds before trying again');
+      }
+    }
+    _lastJoinAttempt = DateTime.now();
+
     debugPrint('🔄 GROUP: joining with code "${inviteCode.toUpperCase().trim()}"');
     final groupResponse = await _client
         .from('groups')

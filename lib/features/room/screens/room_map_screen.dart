@@ -5,18 +5,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/location_service.dart';
 import '../bloc/map_bloc.dart';
 import '../bloc/room_bloc.dart';
 import '../../location/bloc/location_bloc.dart';
 import '../../sos/bloc/sos_bloc.dart';
+import '../repository/pin_repository.dart';
+import '../widgets/drop_pin_sheet.dart';
 import '../widgets/member_detail_sheet.dart';
+import '../widgets/pin_detail_sheet.dart';
 import '../widgets/sos_button_widget.dart';
 import '../model/room_member_model.dart';
+import '../model/room_model.dart';
 
 class RoomMapScreen extends StatefulWidget {
   final String roomId;
-  const RoomMapScreen({super.key, required this.roomId});
+  final RoomModel room;
+  const RoomMapScreen({super.key, required this.roomId, required this.room});
 
   @override
   State<RoomMapScreen> createState() => _RoomMapScreenState();
@@ -28,6 +34,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   late final MapBloc _mapBloc;
   late final LocationBloc _locationBloc;
   late final RoomBloc _roomBloc;
+  late final PinRepository _pinRepository;
 
   static const _initialZoom = 15.0;
   static const _defaultLatLng = LatLng(18.5204, 73.8567); // Pune fallback
@@ -38,27 +45,54 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     _mapBloc = context.read<MapBloc>();
     _locationBloc = context.read<LocationBloc>();
     _roomBloc = context.read<RoomBloc>();
+    _pinRepository = context.read<PinRepository>();
 
     _loadMapStyle();
-    // Start tracking FIRST — this creates the shared _broadcastChannel in
-    // LocationService. MapSubscriptionStarted is deferred to the BlocListener
-    // below so it always reuses that same channel (not a new orphaned one).
-    _locationBloc.add(LocationTrackingStarted(widget.roomId));
-    _locationBloc.add(LocationSubscriptionStarted(widget.roomId));
+    
+    // ONLY request permission/start tracking if room is ACTIVE (Privacy-by-Design)
+    if (widget.room.status == RoomStatus.active) {
+      _startTrackingWithProfile();
+    } else {
+      debugPrint('ℹ️ MAP: Room is ${widget.room.status} — delaying location tracking.');
+    }
 
     // Seed member list immediately if already loaded
     _seedMembers();
 
+    // Start live pin subscription and seed existing pins
+    _initPins();
+
     // Hook up marker taps to show the bottom sheet
-    context.read<LocationService>().onMarkerTap = (userId) {
+    context.read<LocationService>().onMarkerTap = (userId) async {
       if (!mounted) return;
       final mapState = _mapBloc.state;
-      final roomState = _roomBloc.state;
 
-      final payload = mapState.rawLocations[userId] as Map<String, dynamic>?;
-      if (payload == null) return;
+      final payload = Map<String, dynamic>.from(
+          mapState.rawLocations[userId] as Map<String, dynamic>? ?? {});
+      if (payload.isEmpty) return;
 
+      // Always try to fetch the freshest profile from DB
+      try {
+        final profile = await Supabase.instance.client
+            .from('users')
+            .select('display_name, avatar_url, phone')
+            .eq('id', userId)
+            .maybeSingle();
+        if (profile != null) {
+          payload['display_name'] = profile['display_name'];
+          payload['avatar_url'] = profile['avatar_url'];
+          payload['phone'] = profile['phone'];
+        }
+      } catch (e) {
+        debugPrint('⚠️ MAP: member profile fetch failed → $e');
+      }
+
+      if (!mounted) return;
+
+      // Build a synthetic RoomMemberModel from fetched data so the
+      // sheet's member-based logic works even if RoomBloc isn't loaded.
       RoomMemberModel? member;
+      final roomState = _roomBloc.state;
       if (roomState is RoomLoaded) {
         member = roomState.members.cast<RoomMemberModel?>().firstWhere(
               (m) => m?.userId == userId,
@@ -73,6 +107,62 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
         myLatLng: mapState.myLatLng,
       );
     };
+
+    // Hook up pin taps to show the pin detail sheet
+    context.read<LocationService>().onPinTap = (pinId) {
+      if (!mounted) return;
+      final mapState = _mapBloc.state;
+      final pin = mapState.pins[pinId];
+      if (pin == null) return;
+      final roomState = _roomBloc.state;
+      final roomCreatorId =
+          roomState is RoomLoaded ? roomState.room.createdBy : '';
+      PinDetailSheet.show(context, pin: pin, roomCreatorId: roomCreatorId);
+    };
+  }
+
+  Future<void> _initPins() async {
+    // Subscribe for live pin broadcasts
+    _mapBloc.add(MapPinSubscriptionStarted(widget.roomId));
+    // Seed existing active pins from DB
+    try {
+      final pins = await _pinRepository.getPins(widget.roomId);
+      if (mounted) _mapBloc.add(MapPinsLoaded(pins));
+    } catch (e) {
+      debugPrint('⚠️ MAP: failed to load pins → $e');
+    }
+  }
+
+  Future<void> _startTrackingWithProfile() async {
+    String? displayName;
+    String? avatarUrl;
+
+    try {
+      final client = Supabase.instance.client;
+      final uid = client.auth.currentUser?.id;
+      if (uid != null) {
+        final profile = await client
+            .from('users')
+            .select('display_name, avatar_url')
+            .eq('id', uid)
+            .maybeSingle();
+        if (profile != null) {
+          displayName = profile['display_name'] as String?;
+          avatarUrl = profile['avatar_url'] as String?;
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ MAP: profile fetch failed → $e');
+    }
+
+    if (!mounted) return;
+
+    _locationBloc.add(LocationTrackingStarted(
+      widget.roomId,
+      displayName: displayName,
+      avatarUrl: avatarUrl,
+    ));
+    _locationBloc.add(LocationSubscriptionStarted(widget.roomId));
   }
 
   void _seedMembers() {
@@ -85,9 +175,11 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   @override
   void dispose() {
     _mapBloc.add(const MapSubscriptionStopped());
+    _mapBloc.add(const MapPinSubscriptionStopped());
     _mapController?.dispose();
     if (mounted) {
       context.read<LocationService>().onMarkerTap = null;
+      context.read<LocationService>().onPinTap = null;
     }
     super.dispose();
   }
@@ -148,6 +240,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
         // Feed updated member list into MapBloc for rich markers
         BlocListener<RoomBloc, RoomState>(
           listenWhen: (prev, curr) {
+            if (curr is RoomEnded) return true;
             if (curr is! RoomLoaded) return false;
             if (prev is! RoomLoaded) return true;
             return prev.members != curr.members;
@@ -155,6 +248,15 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
           listener: (context, state) {
             if (state is RoomLoaded) {
               _mapBloc.add(MapMembersUpdated(state.members));
+            } else if (state is RoomEnded) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Room has ended')),
+              );
+              // Stop tracking
+              context.read<LocationBloc>().add(const LocationTrackingStopped());
+              context.read<LocationBloc>().add(const LocationSubscriptionStopped());
+              
+              context.go('/room/${state.room.id}/history?roomName=${Uri.encodeComponent(state.room.name)}');
             }
           },
         ),
@@ -174,13 +276,21 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                     target: initialTarget,
                     zoom: _initialZoom,
                   ),
-                  markers: Set<Marker>.of(mapState.markers.values),
+                  markers: {
+                    ...mapState.markers.values,
+                    ...mapState.pinMarkers.values,
+                  },
                   myLocationEnabled: true,
                   myLocationButtonEnabled: false,
                   compassEnabled: true,
                   mapToolbarEnabled: false,
                   zoomControlsEnabled: false,
                   buildingsEnabled: false,
+                  onLongPress: (LatLng pos) => DropPinSheet.show(
+                    context,
+                    position: pos,
+                    roomId: widget.roomId,
+                  ),
                 ),
 
                 // ── SOS Overlay ──────────────────────────────────────
@@ -200,7 +310,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   right: 12,
                   child: _TopBar(
                     roomId: widget.roomId,
-                    memberCount: mapState.markers.length,
+                    memberCount: mapState.rawLocations.length,
                     onBack: () {
                       _locationBloc.add(const LocationTrackingStopped());
                       _locationBloc.add(const LocationSubscriptionStopped());
@@ -293,7 +403,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   bottom: 32,
                   left: 16,
                   child: _MemberCountPill(
-                    count: mapState.markers.length,
+                    count: mapState.rawLocations.length,
                   ),
                 ),
               ],

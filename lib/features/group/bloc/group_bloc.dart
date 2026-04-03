@@ -77,6 +77,13 @@ class GroupInviteRequested extends GroupEvent {
   List<Object?> get props => [groupId];
 }
 
+class GroupInviteRotateRequested extends GroupEvent {
+  final String groupId;
+  const GroupInviteRotateRequested(this.groupId);
+  @override
+  List<Object?> get props => [groupId];
+}
+
 class GroupJoinByCodeRequested extends GroupEvent {
   final String inviteCode;
   const GroupJoinByCodeRequested(this.inviteCode);
@@ -164,6 +171,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
     on<GroupMembersLoadRequested>(_onGroupMembersLoadRequested);
     on<GroupMemberRemoveRequested>(_onGroupMemberRemoveRequested);
     on<GroupInviteRequested>(_onGroupInviteRequested);
+    on<GroupInviteRotateRequested>(_onGroupInviteRotateRequested);
     on<GroupJoinByCodeRequested>(_onGroupJoinByCodeRequested);
   }
 
@@ -291,6 +299,24 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
       ));
     } catch (e) {
       debugPrint('❌ GROUP: invite generation failed → $e');
+      emit(GroupError(e.toString()));
+    }
+  }
+
+  Future<void> _onGroupInviteRotateRequested(
+    GroupInviteRotateRequested event,
+    Emitter<GroupState> emit,
+  ) async {
+    emit(const GroupLoading());
+    try {
+      final invite = await _groupRepository.rotateInviteCode(event.groupId);
+      emit(GroupInviteReady(
+        groupId: event.groupId,
+        inviteCode: invite['invite_code']!.toString(),
+        inviteLink: invite['invite_link']!.toString(),
+      ));
+    } catch (e) {
+      debugPrint('❌ GROUP: invite rotation failed → $e');
       emit(GroupError(e.toString()));
     }
   }

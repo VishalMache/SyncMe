@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../group/bloc/group_bloc.dart';
 import '../../group/model/group_model.dart';
 import '../../room/bloc/room_bloc.dart';
+import '../../../core/utils/validators.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -248,17 +249,26 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _showCodeInputDialog(BuildContext context, {required bool isGroup}) {
     final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(isGroup ? 'Join Group' : 'Join Room',
             style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold)),
-        content: TextField(
-          controller: controller,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            hintText: 'Enter 6-char code',
-            border: OutlineInputBorder(),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controller,
+            decoration: InputDecoration(
+              labelText: isGroup ? 'Enter Invite Code' : 'Enter Room Code',
+              hintText: isGroup ? 'ABC123' : 'XYZ789',
+              border: const OutlineInputBorder(),
+              counterText: '',
+            ),
+            validator: isGroup ? Validators.validateInviteCode : Validators.validateRoomCode,
+            textCapitalization: TextCapitalization.characters,
+            maxLength: 6,
           ),
         ),
         actions: [
@@ -268,8 +278,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           ElevatedButton(
             onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              
               final code = controller.text.trim().toUpperCase();
-              if (code.isEmpty) return;
               Navigator.pop(dialogContext);
               if (isGroup) {
                 context.read<GroupBloc>().add(GroupJoinByCodeRequested(code));

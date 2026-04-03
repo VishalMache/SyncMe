@@ -35,10 +35,10 @@ class FcmTokenUpdateRequested extends AuthEvent {
 }
 
 class _AuthStateChanged extends AuthEvent {
-  final AuthChangeEvent changeEvent;
-  const _AuthStateChanged(this.changeEvent);
+  final Session? session;
+  const _AuthStateChanged(this.session);
   @override
-  List<Object?> get props => [changeEvent];
+  List<Object?> get props => [session];
 }
 
 // ── States ───────────────────────────────────────────────────────────────────
@@ -79,7 +79,7 @@ class AuthError extends AuthState {
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository _authRepository;
-  StreamSubscription<AuthChangeEvent>? _supabaseAuthSub;
+  StreamSubscription? _supabaseAuthSub;
 
   AuthBloc({required AuthRepository authRepository})
       : _authRepository = authRepository,
@@ -160,38 +160,27 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     _AuthStateChanged event,
     Emitter<AuthState> emit,
   ) async {
-    debugPrint('🔄 AUTH: onAuthStateChange → ${event.changeEvent}');
+    debugPrint('🔄 AUTH: _onAuthStateChanged triggered — session exists: ${event.session != null}');
 
-    // Guard: ignore tokenRefreshed when already authenticated — avoids the
-    // double-fire (signedIn + tokenRefreshed) from Supabase after OAuth.
-    if (event.changeEvent == AuthChangeEvent.tokenRefreshed &&
-        state is AuthAuthenticated) {
-      debugPrint('ℹ️ AUTH: tokenRefreshed ignored — already authenticated');
+    if (event.session == null) {
+      debugPrint('ℹ️ AUTH: session null — emitting Unauthenticated');
+      emit(const AuthUnauthenticated());
       return;
     }
 
-    if (event.changeEvent == AuthChangeEvent.signedIn ||
-        event.changeEvent == AuthChangeEvent.tokenRefreshed) {
-      if (state is AuthAuthenticated) {
-        debugPrint('ℹ️ AUTH: already authenticated, skipping');
-        return;
-      }
-      try {
-        debugPrint('🔄 AUTH: completeSignIn() starting...');
-        final user = await _authRepository.completeSignIn();
-        debugPrint('✅ AUTH: completeSignIn() success → ${user.email}');
-        emit(AuthAuthenticated(user));
-        _initFcm();
-      } catch (e, stack) {
-        debugPrint('❌ AUTH: completeSignIn() FAILED → $e');
-        debugPrint('❌ STACK: $stack');
-        emit(AuthError(e.toString()));
-      }
-    } else if (event.changeEvent == AuthChangeEvent.signedOut ||
-        // ignore: deprecated_member_use
-        event.changeEvent == AuthChangeEvent.userDeleted) {
-      debugPrint('ℹ️ AUTH: signed out');
-      emit(const AuthUnauthenticated());
+    // Trigger profile/user load on sign-in, refreshment, or update
+    try {
+      debugPrint('🔄 AUTH: completeSignIn() starting...');
+      final user = await _authRepository.completeSignIn();
+      debugPrint('✅ AUTH: completeSignIn() success → ${user.email}');
+      
+      // Always emit to ensure state is fresh (handles userUpdated too)
+      emit(AuthAuthenticated(user));
+      _initFcm();
+    } catch (e, stack) {
+      debugPrint('❌ AUTH: completeSignIn() FAILED → $e');
+      debugPrint('❌ STACK: $stack');
+      emit(AuthError(e.toString()));
     }
   }
 
@@ -211,9 +200,26 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   // ── Supabase auth stream ──────────────────────────────────────────────────
 
   void _listenToSupabaseAuthChanges() {
-    _supabaseAuthSub = Supabase.instance.client.auth.onAuthStateChange
-        .map((data) => data.event)
-        .listen((event) => add(_AuthStateChanged(event)));
+    _supabaseAuthSub = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (data) {
+        final event = data.event;
+        debugPrint('📡 AUTH_SUB: Received change event → $event');
+
+        if (event == AuthChangeEvent.signedIn) {
+          add(_AuthStateChanged(data.session));
+        } else if (event == AuthChangeEvent.signedOut) {
+          add(_AuthStateChanged(null));
+        } else if (event == AuthChangeEvent.tokenRefreshed) {
+          // Only update if not already authenticated (avoiding double-poll)
+          if (state is! AuthAuthenticated) {
+            add(_AuthStateChanged(data.session));
+          }
+        } else if (event == AuthChangeEvent.userUpdated) {
+          // Handle profile updates (display name, etc.)
+          add(_AuthStateChanged(data.session));
+        }
+      },
+    );
   }
 
   @override

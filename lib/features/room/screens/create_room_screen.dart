@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../bloc/room_bloc.dart';
+import '../../../core/utils/validators.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   final String groupId;
@@ -15,14 +16,14 @@ class CreateRoomScreen extends StatefulWidget {
 class _CreateRoomScreenState extends State<CreateRoomScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _descController = TextEditingController();
+  final _descriptionController = TextEditingController();
   bool _startImmediately = false;
   bool _isSubmitting = false;
 
   @override
   void dispose() {
     _nameController.dispose();
-    _descController.dispose();
+    _descriptionController.dispose();
     super.dispose();
   }
 
@@ -32,9 +33,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     context.read<RoomBloc>().add(RoomCreateRequested(
           groupId: widget.groupId,
           name: _nameController.text.trim(),
-          description: _descController.text.trim().isEmpty
+          description: _descriptionController.text.trim().isEmpty
               ? null
-              : _descController.text.trim(),
+              : _descriptionController.text.trim(),
           startImmediately: _startImmediately,
         ));
   }
@@ -96,34 +97,21 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
+                // Room name
                 TextFormField(
                   controller: _nameController,
-                  maxLength: 50,
-                  decoration: const InputDecoration(
-                    labelText: 'Room Name',
-                    prefixIcon: Icon(Icons.meeting_room_outlined),
-                    counterText: '',
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return 'Room name is required';
-                    }
-                    if (v.trim().length < 3) {
-                      return 'Name must be at least 3 characters';
-                    }
-                    return null;
-                  },
+                  decoration: const InputDecoration(labelText: 'Room Name'),
+                  validator: Validators.validateRoomName,
+                  maxLength: Validators.maxRoomNameLength,
                 ),
                 const SizedBox(height: 16),
+                // Description
                 TextFormField(
-                  controller: _descController,
+                  controller: _descriptionController,
+                  decoration: const InputDecoration(labelText: 'Description (optional)'),
+                  validator: Validators.validateDescription,
+                  maxLength: Validators.maxDescriptionLength,
                   maxLines: 3,
-                  maxLength: 200,
-                  decoration: const InputDecoration(
-                    labelText: 'Description (optional)',
-                    prefixIcon: Icon(Icons.info_outline_rounded),
-                    alignLabelWithHint: true,
-                  ),
                 ),
                 const SizedBox(height: 8),
                 Container(

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import '../bloc/room_bloc.dart';
 import '../model/room_member_model.dart';
 import '../model/room_model.dart';
@@ -40,6 +41,14 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     Clipboard.setData(ClipboardData(text: code));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Room code copied!')),
+    );
+  }
+
+  void _shareRoom(String code) {
+    final link = 'com.syncup.app://join/room/$code';
+    Share.share(
+      'Join my live SyncUp trek!\n\nRoom Code: $code\nLink: $link',
+      subject: 'SyncUp Room Invite',
     );
   }
 
@@ -82,7 +91,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
           context.read<LocationBloc>().add(
             const LocationSubscriptionStopped(),
           );
-          context.go('/home');
+          context.go('/room/${state.room.id}/history?roomName=${Uri.encodeComponent(state.room.name)}');
         } else if (state is RoomError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -107,6 +116,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
               isCreator: isCreator,
               currentUid: _currentUid,
               onCopyCode: _copyCode,
+              onShareCode: _shareRoom,
               onStart: () => context.read<RoomBloc>().add(RoomStartRequested(state.room.id)),
               onEnd: () => context.read<RoomBloc>().add(RoomEndRequested(state.room.id)),
               onLeave: () async {
@@ -130,6 +140,7 @@ class _LobbyBody extends StatelessWidget {
   final bool isCreator;
   final String currentUid;
   final void Function(String) onCopyCode;
+  final void Function(String) onShareCode;
   final VoidCallback onStart;
   final VoidCallback onEnd;
   final VoidCallback onLeave;
@@ -140,6 +151,7 @@ class _LobbyBody extends StatelessWidget {
     required this.isCreator,
     required this.currentUid,
     required this.onCopyCode,
+    required this.onShareCode,
     required this.onStart,
     required this.onEnd,
     required this.onLeave,
@@ -247,21 +259,32 @@ class _LobbyBody extends StatelessWidget {
                         letterSpacing: 2.0,
                       )),
                     const SizedBox(height: 8),
-                    GestureDetector(
-                      onTap: () => onCopyCode(room.roomCode!),
-                      child: Text(
-                        room.roomCode!,
-                        style: const TextStyle(
-                          fontFamily: 'Courier New',
-                          fontSize: 32,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFFF8A65),
-                          letterSpacing: 8.0,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        GestureDetector(
+                          onTap: () => onCopyCode(room.roomCode!),
+                          child: Text(
+                            room.roomCode!,
+                            style: const TextStyle(
+                              fontFamily: 'Courier New',
+                              fontSize: 32,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFFF8A65),
+                              letterSpacing: 8.0,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                        IconButton(
+                          onPressed: () => onShareCode(room.roomCode!),
+                          icon: const Icon(Icons.share_rounded, color: Color(0xFF7F8C8D)),
+                          tooltip: 'Share Room',
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 4),
-                    const Text('Tap to copy',
+                    const Text('Tap code to copy or use share icon',
                       style: TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 11,
@@ -375,7 +398,7 @@ class _LobbyBody extends StatelessWidget {
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton.icon(
-                    onPressed: () => context.push('/room/${room.id}/map'),
+                    onPressed: () => context.push('/room/${room.id}/map', extra: room),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF2C3E50),
                       foregroundColor: Colors.white,

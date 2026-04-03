@@ -1,0 +1,76 @@
+SyncUp - Project Architecture & File Purposes
+=========================================================
+This modular "Feature-First" architecture ensures the app can scale smoothly by keeping all related UI, Business Logic (Blocs), and Data (Repositories/Models) neatly grouped together by their domain.
+
+--- 1. CORE APP ENTRY ---
+lib/main.dart
+Role: The literal ignition switch of the app. Initializes Flutter binding, starts Supabase, starts Hive DB, and calls runApp().
+
+lib/app.dart
+Role: The root Widget structure. It sets up all your global Repositories (Auth, Group, Room, Chat) and global Blocs using MultiRepositoryProvider and MultiBlocProvider so they are available everywhere.
+
+--- 2. CORE UTILITIES (lib/core/) ---
+lib/core/router/app_router.dart
+Role: The nervous system for navigation. Uses GoRouter to handle all screen-to-screen jumps, prevents unauthorized users from reaching internal screens, and catches deep links like /join/room/XYZ.
+
+lib/core/services/location_service.dart
+Role: Heartbeat of the real-time tracking. Hooks into Geolocator for GPS updates and broadcasts your physical coordinates directly to Supabase Realtime Channels. 
+
+lib/core/services/connectivity_service.dart
+Role: Network monitor. Silently watches in the background and sets a flag when you lose or regain Wi-Fi/Cellular data.
+
+lib/core/services/hive_service.dart
+Role: Your offline local database. Persists user configs and securely holds offline Chat Queues until connection restores.
+
+--- 3. FEATURES (lib/features/) ---
+
+[Auth Feature]
+lib/features/auth/bloc/auth_bloc.dart
+Role: The gatekeeper. Handles login requested events, holds the current user state, and interacts with Supabase Auth to get sessions.
+
+lib/features/auth/repository/auth_repository.dart
+Role: Directly talks to Supabase to sign up, sign in, or fetch session tokens. 
+
+lib/features/auth/screens/login_screen.dart & profile_setup_screen.dart
+Role: The UI you see when you first open the app requiring Google/Email sign in, and capturing your initial Display Name.
+
+[Chat Feature]
+lib/features/chat/bloc/chat_bloc.dart
+Role: The brain of the walkie-talkie. Listens to 'room:X:chat' broadcasts, pushes messages out, and triggers the offline Hive flush when the internet comes back.
+
+lib/features/chat/repository/chat_repository.dart
+Role: Performs Postgres DB inserts for chat history and reads/writes messages from the local Hive queue.
+
+lib/features/chat/screens/chat_screen.dart
+Role: The live chat UI showing the customized message bubbles, the Queued ⧗ status, and the text input field.
+
+[Group Feature]
+lib/features/group/bloc/group_bloc.dart
+Role: Orchestrates creating, joining, and fetching the array of permanent Groups a user belongs to.
+
+lib/features/group/screens/group_dashboard_screen.dart
+Role: The landing page for a specific Group showing its active details and its permanent members.
+
+[Room Feature]
+lib/features/room/bloc/room_bloc.dart
+Role: Manages the lifecycle of a Live Event (Room), moving it from "pending" (Lobby) to "active" (Map Live tracking).
+
+lib/features/room/bloc/map_bloc.dart
+Role: The most hyper-active part of the app. Constantly receives GPS payloads from Supabase Broadcasts and updates the list of physical Markers so the Google Map redraws smoothly.
+
+lib/features/room/screens/room_map_screen.dart
+Role: Renders the Google Map. Displays all markers, draws the SOS full-screen pulsing red overlay, and holds the Chat & Pause buttons.
+
+lib/features/room/screens/room_lobby_screen.dart
+Role: The waiting room screen users sit in before the "Creator" presses Start Room. 
+
+[SOS Feature]
+lib/features/sos/bloc/sos_bloc.dart
+Role: Triggers heavy Supabase Edge Functions. When triggered, it demands Supabase to hit Firebase Cloud Messaging (FCM) to wake up offline users with a High-Priority push notification.
+
+lib/features/room/widgets/sos_button_widget.dart
+Role: The large 72dp red panic button on the map that the user presses to invoke the SOS state.
+
+[Location Feature]
+lib/features/location/bloc/location_bloc.dart
+Role: Exclusively manages YOUR physical device's tracking state to ensure background resources are stopped/started cleanly so you don't drain the battery.

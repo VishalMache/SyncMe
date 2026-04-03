@@ -11,6 +11,8 @@ import 'features/group/repository/group_repository.dart';
 import 'features/profile/bloc/profile_bloc.dart';
 import 'features/room/bloc/room_bloc.dart';
 import 'features/room/repository/room_repository.dart';
+import 'features/room/repository/pin_repository.dart';
+import 'features/room/repository/route_repository.dart';
 import 'core/services/connectivity_service.dart';
 import 'core/services/location_service.dart';
 import 'core/widgets/offline_banner.dart';
@@ -19,6 +21,7 @@ import 'features/room/bloc/map_bloc.dart';
 import 'features/sos/bloc/sos_bloc.dart';
 import 'features/chat/bloc/chat_bloc.dart';
 import 'features/chat/repository/chat_repository.dart';
+import 'core/services/deep_link_service.dart';
 class SyncUpApp extends StatefulWidget {
   const SyncUpApp({super.key});
 
@@ -30,6 +33,8 @@ class _SyncUpAppState extends State<SyncUpApp> {
   late final AuthRepository _authRepository;
   late final GroupRepository _groupRepository;
   late final RoomRepository _roomRepository;
+  late final PinRepository _pinRepository;
+  late final RouteRepository _routeRepository;
   late final ChatRepository _chatRepository;
   late final ConnectivityService _connectivityService;
   late final LocationService _locationService;
@@ -43,6 +48,8 @@ class _SyncUpAppState extends State<SyncUpApp> {
   late final SosBloc _sosBloc;
   late final GoRouter _router;
   StreamSubscription<AuthState>? _authSubscription;
+  DeepLinkService? _deepLinkService;
+  bool _deepLinkInitialized = false;
 
   @override
   void initState() {
@@ -50,9 +57,14 @@ class _SyncUpAppState extends State<SyncUpApp> {
     _authRepository = AuthRepository();
     _groupRepository = GroupRepository();
     _roomRepository = RoomRepository();
+    _pinRepository = PinRepository();
+    _routeRepository = RouteRepository();
     _chatRepository = ChatRepository();
     _connectivityService = ConnectivityService();
-    _locationService = LocationService(connectivityService: _connectivityService);
+    _locationService = LocationService(
+      connectivityService: _connectivityService,
+      routeRepository: _routeRepository,
+    );
 
     _authBloc = AuthBloc(authRepository: _authRepository)
       ..add(const AuthStarted());
@@ -66,7 +78,10 @@ class _SyncUpAppState extends State<SyncUpApp> {
       connectivityService: _connectivityService,
     );
     _locationBloc = LocationBloc(locationService: _locationService);
-    _mapBloc = MapBloc(locationService: _locationService);
+    _mapBloc = MapBloc(
+      locationService: _locationService,
+      pinRepository: _pinRepository,
+    );
     _sosBloc = SosBloc(locationService: _locationService);
     _router = AppRouter.createRouter(_authBloc);
 
@@ -76,6 +91,16 @@ class _SyncUpAppState extends State<SyncUpApp> {
         _profileBloc.add(const ProfileLoadRequested());
         _groupBloc.add(const GroupsLoadRequested());
         debugPrint('✅ APP: profile + groups load triggered after auth');
+
+        if (!_deepLinkInitialized) {
+          _deepLinkInitialized = true;
+          _deepLinkService = DeepLinkService(
+            router: _router,
+            groupBloc: _groupBloc,
+            roomBloc: _roomBloc,
+          );
+          _deepLinkService?.init();
+        }
       }
     });
   }
@@ -92,6 +117,7 @@ class _SyncUpAppState extends State<SyncUpApp> {
     _mapBloc.close();
     _sosBloc.close();
     _connectivityService.dispose();
+    _deepLinkService?.dispose();
     super.dispose();
   }
 
@@ -104,6 +130,12 @@ class _SyncUpAppState extends State<SyncUpApp> {
         ),
         RepositoryProvider<LocationService>.value(
           value: _locationService,
+        ),
+        RepositoryProvider<PinRepository>.value(
+          value: _pinRepository,
+        ),
+        RepositoryProvider<RouteRepository>.value(
+          value: _routeRepository,
         ),
       ],
       child: MultiBlocProvider(

@@ -65,6 +65,14 @@ class RoomLeaveRequested extends RoomEvent {
   List<Object?> get props => [roomId];
 }
 
+class RoomDeleteRequested extends RoomEvent {
+  final String roomId;
+  final String groupId;
+  const RoomDeleteRequested({required this.roomId, required this.groupId});
+  @override
+  List<Object?> get props => [roomId, groupId];
+}
+
 class RoomSubscribeRequested extends RoomEvent {
   final String roomId;
   const RoomSubscribeRequested(this.roomId);
@@ -140,7 +148,10 @@ class GroupRoomsLoaded extends RoomState {
 }
 
 class RoomEnded extends RoomState {
-  const RoomEnded();
+  final RoomModel room;
+  const RoomEnded(this.room);
+  @override
+  List<Object?> get props => [room];
 }
 
 class RoomError extends RoomState {
@@ -170,6 +181,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     on<GroupRoomsLoadRequested>(_onGroupRoomsLoadRequested);
     on<_RoomUpdated>(_onRoomUpdated);
     on<_RoomMembersUpdated>(_onRoomMembersUpdated);
+    on<RoomDeleteRequested>(_onRoomDeleteRequested);
   }
 
   Future<void> _onRoomCreateRequested(
@@ -238,8 +250,8 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     Emitter<RoomState> emit,
   ) async {
     try {
-      await _roomRepository.endRoom(event.roomId);
-      emit(const RoomEnded());
+      final room = await _roomRepository.endRoom(event.roomId);
+      emit(RoomEnded(room));
     } catch (e) {
       emit(RoomError(e.toString()));
     }
@@ -250,8 +262,9 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     Emitter<RoomState> emit,
   ) async {
     try {
+      final room = await _roomRepository.getRoom(event.roomId);
       await _roomRepository.leaveRoom(event.roomId);
-      emit(const RoomEnded());
+      emit(RoomEnded(room));
     } catch (e) {
       emit(RoomError(e.toString()));
     }
@@ -295,7 +308,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     if (state is RoomLoaded) {
       final current = state as RoomLoaded;
       if (event.room.status == 'ended') {
-        emit(const RoomEnded());
+        emit(RoomEnded(event.room));
         return;
       }
       emit(RoomLoaded(room: event.room, members: current.members));
@@ -307,6 +320,19 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     if (state is RoomLoaded) {
       final current = state as RoomLoaded;
       emit(RoomLoaded(room: current.room, members: event.members));
+    }
+  }
+
+  Future<void> _onRoomDeleteRequested(
+    RoomDeleteRequested event,
+    Emitter<RoomState> emit,
+  ) async {
+    try {
+      await _roomRepository.deleteRoom(event.roomId);
+      final rooms = await _roomRepository.getGroupRooms(event.groupId);
+      emit(GroupRoomsLoaded(rooms));
+    } catch (e) {
+      emit(RoomError(e.toString()));
     }
   }
 

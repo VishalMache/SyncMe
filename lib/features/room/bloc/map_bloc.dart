@@ -9,6 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/location_service.dart';
 import '../model/pin_state.dart';
 import '../model/room_member_model.dart';
+import '../model/shared_pin_model.dart';
+import '../repository/pin_repository.dart';
 
 // ── Events ────────────────────────────────────────────────────────────────────
 
@@ -56,15 +58,51 @@ class _LocationUpdateReceived extends MapEvent {
   List<Object?> get props => [payload];
 }
 
+// ── Pin Events ────────────────────────────────────────────────────────────────
+
+class MapPinSubscriptionStarted extends MapEvent {
+  final String roomId;
+  const MapPinSubscriptionStarted(this.roomId);
+  @override
+  List<Object?> get props => [roomId];
+}
+
+class MapPinSubscriptionStopped extends MapEvent {
+  const MapPinSubscriptionStopped();
+}
+
+class MapPinsLoaded extends MapEvent {
+  final List<SharedPinModel> pins;
+  const MapPinsLoaded(this.pins);
+  @override
+  List<Object?> get props => [pins];
+}
+
+class MapPinAdded extends MapEvent {
+  final SharedPinModel pin;
+  const MapPinAdded(this.pin);
+  @override
+  List<Object?> get props => [pin];
+}
+
+class MapPinRemoved extends MapEvent {
+  final String pinId;
+  const MapPinRemoved(this.pinId);
+  @override
+  List<Object?> get props => [pinId];
+}
+
 // ── States ────────────────────────────────────────────────────────────────────
 
 class MapState extends Equatable {
-  final Map<String, Marker> markers;       // userId → Marker
+  final Map<String, Marker> markers;       // userId → member Marker
   final Map<String, dynamic> rawLocations; // userId → payload
   final bool followMyLocation;
   final LatLng? myLatLng;
   final bool isPaused;
   final bool isSos;
+  final Map<String, Marker> pinMarkers;    // pinId → pin Marker
+  final Map<String, SharedPinModel> pins;  // pinId → model
 
   const MapState({
     this.markers = const {},
@@ -73,7 +111,11 @@ class MapState extends Equatable {
     this.myLatLng,
     this.isPaused = false,
     this.isSos = false,
+    this.pinMarkers = const {},
+    this.pins = const {},
   });
+
+  int get pinCount => pins.length;
 
   MapState copyWith({
     Map<String, Marker>? markers,
@@ -82,6 +124,8 @@ class MapState extends Equatable {
     LatLng? myLatLng,
     bool? isPaused,
     bool? isSos,
+    Map<String, Marker>? pinMarkers,
+    Map<String, SharedPinModel>? pins,
   }) {
     return MapState(
       markers: markers ?? this.markers,
@@ -90,19 +134,24 @@ class MapState extends Equatable {
       myLatLng: myLatLng ?? this.myLatLng,
       isPaused: isPaused ?? this.isPaused,
       isSos: isSos ?? this.isSos,
+      pinMarkers: pinMarkers ?? this.pinMarkers,
+      pins: pins ?? this.pins,
     );
   }
 
   @override
   List<Object?> get props =>
-      [markers, rawLocations, followMyLocation, myLatLng, isPaused, isSos];
+      [markers, rawLocations, followMyLocation, myLatLng, isPaused, isSos,
+       pinMarkers, pins];
 }
 
 // ── Bloc ──────────────────────────────────────────────────────────────────────
 
 class MapBloc extends Bloc<MapEvent, MapState> {
   final LocationService _locationService;
+  final PinRepository _pinRepository;
   RealtimeChannel? _channel;
+  RealtimeChannel? _pinChannel;
 
   // Read uid lazily — auth may not be ready at bloc construction time
   String get _currentUid =>
@@ -114,8 +163,11 @@ class MapBloc extends Bloc<MapEvent, MapState> {
   // Avatar image cache: avatarUrl → decoded ui.Image (avoids re-fetching)
   final Map<String, ui.Image> _avatarCache = {};
 
-  MapBloc({required LocationService locationService})
-      : _locationService = locationService,
+  MapBloc({
+    required LocationService locationService,
+    required PinRepository pinRepository,
+  })  : _locationService = locationService,
+        _pinRepository = pinRepository,
         super(const MapState()) {
     on<MapSubscriptionStarted>(_onSubscriptionStarted);
     on<MapSubscriptionStopped>(_onSubscriptionStopped);
@@ -124,6 +176,11 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     on<MapSosToggled>(_onSosToggled);
     on<MapMembersUpdated>(_onMembersUpdated);
     on<_LocationUpdateReceived>(_onLocationUpdateReceived);
+    on<MapPinSubscriptionStarted>(_onPinSubscriptionStarted);
+    on<MapPinSubscriptionStopped>(_onPinSubscriptionStopped);
+    on<MapPinsLoaded>(_onPinsLoaded);
+    on<MapPinAdded>(_onPinAdded);
+    on<MapPinRemoved>(_onPinRemoved);
   }
 
   Future<void> _onSubscriptionStarted(
@@ -202,6 +259,12 @@ class MapBloc extends Bloc<MapEvent, MapState> {
       final lat = (payload['latitude'] as num?)?.toDouble();
       final lng = (payload['longitude'] as num?)?.toDouble();
       if (lat == null || lng == null) continue;
+      
+      if (userId == _currentUid) {
+        updatedMarkers.remove(userId);
+        continue;
+      }
+
       try {
         updatedMarkers[userId] = await _buildMarker(
           userId: userId,
@@ -229,21 +292,23 @@ class MapBloc extends Bloc<MapEvent, MapState> {
 
     final latLng = LatLng(lat, lng);
 
-    Marker marker;
-    try {
-      marker = await _buildMarker(
-        userId: userId,
-        latLng: latLng,
-        payload: payload,
-      );
-    } catch (e) {
-      debugPrint('❌ MAP: marker build failed for $userId → $e');
-      return;
-    }
-
-    // Only update the single changed marker
     final updatedMarkers = Map<String, Marker>.from(state.markers);
-    updatedMarkers[userId] = marker;
+
+    if (userId != _currentUid) {
+      try {
+        final marker = await _buildMarker(
+          userId: userId,
+          latLng: latLng,
+          payload: payload,
+        );
+        updatedMarkers[userId] = marker;
+      } catch (e) {
+        debugPrint('❌ MAP: marker build failed for $userId → $e');
+        return;
+      }
+    } else {
+      updatedMarkers.remove(userId);
+    }
 
     final updatedLocations = Map<String, dynamic>.from(state.rawLocations);
     updatedLocations[userId] = payload;
@@ -264,8 +329,14 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     required Map<String, dynamic> payload,
   }) async {
     final member = _members[userId];
-    final displayName = member?.displayName ?? (userId == _currentUid ? 'You' : 'Member');
-    final avatarUrl = member?.avatarUrl;
+    // Prefer RoomBloc member data, then fall back to what the user
+    // broadcast in their own payload, then a last-resort label.
+    final displayName = member?.displayName?.trim().isNotEmpty == true
+        ? member!.displayName!
+        : (payload['display_name'] as String?)?.trim().isNotEmpty == true
+            ? (payload['display_name'] as String)
+            : (userId == _currentUid ? 'You' : 'Member');
+    final avatarUrl = member?.avatarUrl ?? payload['avatar_url'] as String?;
     final isPaused = payload['is_paused'] as bool? ?? false;
     final isSos = payload['is_sos'] as bool? ?? false;
     final batteryPct = payload['battery_pct'] as int? ?? 100;
@@ -555,10 +626,96 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     }
   }
 
+  // ── Pin handlers ──────────────────────────────────────────────────────────
+
+  Future<void> _onPinSubscriptionStarted(
+    MapPinSubscriptionStarted event,
+    Emitter<MapState> emit,
+  ) async {
+    _pinChannel = _pinRepository.subscribeToRoomPins(
+      roomId: event.roomId,
+      onAdd: (pin) => add(MapPinAdded(pin)),
+      onRemove: (pinId) => add(MapPinRemoved(pinId)),
+    );
+    debugPrint('✅ MAP BLOC: subscribed to pins for ${event.roomId}');
+  }
+
+  Future<void> _onPinSubscriptionStopped(
+    MapPinSubscriptionStopped event,
+    Emitter<MapState> emit,
+  ) async {
+    if (_pinChannel != null) {
+      _pinRepository.unsubscribe(_pinChannel!);
+      _pinChannel = null;
+    }
+    emit(state.copyWith(pinMarkers: {}, pins: {}));
+  }
+
+  Future<void> _onPinsLoaded(
+    MapPinsLoaded event,
+    Emitter<MapState> emit,
+  ) async {
+    final pinMarkers = <String, Marker>{};
+    final pins = <String, SharedPinModel>{};
+    for (final pin in event.pins) {
+      pins[pin.id] = pin;
+      pinMarkers[pin.id] = _buildPinMarker(pin);
+    }
+    emit(state.copyWith(pinMarkers: pinMarkers, pins: pins));
+  }
+
+  Future<void> _onPinAdded(
+    MapPinAdded event,
+    Emitter<MapState> emit,
+  ) async {
+    final pin = event.pin;
+    final updatedPins = Map<String, SharedPinModel>.from(state.pins);
+    final updatedPinMarkers = Map<String, Marker>.from(state.pinMarkers);
+    updatedPins[pin.id] = pin;
+    updatedPinMarkers[pin.id] = _buildPinMarker(pin);
+    emit(state.copyWith(pinMarkers: updatedPinMarkers, pins: updatedPins));
+    debugPrint('📍 MAP BLOC: pin added → ${pin.id}');
+  }
+
+  void _onPinRemoved(
+    MapPinRemoved event,
+    Emitter<MapState> emit,
+  ) {
+    final updatedPins = Map<String, SharedPinModel>.from(state.pins)
+      ..remove(event.pinId);
+    final updatedPinMarkers = Map<String, Marker>.from(state.pinMarkers)
+      ..remove(event.pinId);
+    emit(state.copyWith(pinMarkers: updatedPinMarkers, pins: updatedPins));
+    debugPrint('🗑️ MAP BLOC: pin removed → ${event.pinId}');
+  }
+
+  // ── Build a pin Marker ────────────────────────────────────────────────────
+  Marker _buildPinMarker(SharedPinModel pin) {
+    final color = switch (pin.type) {
+      'meetup' => BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+      'danger' => BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+      _ => BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+    };
+
+    return Marker(
+      markerId: MarkerId('pin_${pin.id}'),
+      position: LatLng(pin.latitude, pin.longitude),
+      icon: color,
+      infoWindow: InfoWindow(
+        title: pin.label,
+        snippet: pin.note,
+      ),
+      onTap: () => _locationService.onPinTap?.call(pin.id),
+    );
+  }
+
   @override
   Future<void> close() async {
     if (_channel != null) {
       _locationService.unsubscribeFromRoom(_channel!);
+    }
+    if (_pinChannel != null) {
+      _pinRepository.unsubscribe(_pinChannel!);
     }
     _avatarCache.clear();
     return super.close();

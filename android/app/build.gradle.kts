@@ -29,9 +29,25 @@ android {
         manifestPlaceholders["appAuthRedirectScheme"] = "com.syncup.app"
     }
 
+    signingConfigs {
+        create("release") {
+            // After Day 41: Load from key.properties
+            // For now, these are placeholders
+            keyAlias = "syncup"
+            keyPassword = "PLACEHOLDER_PASSWORD_DO_NOT_COMMIT"
+            storeFile = file("syncup-release.keystore")
+            storePassword = "PLACEHOLDER_PASSWORD_DO_NOT_COMMIT"
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // Note: Replace with getByName("release") for better compatibility if needed,
+            // but this direct syntax works in simple cases.
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }

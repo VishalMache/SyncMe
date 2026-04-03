@@ -37,10 +37,13 @@ class MemberDetailSheet extends StatelessWidget {
   }
 
   // ── Derived values ────────────────────────────────────────────────────────
-  String get _displayName =>
-      member?.displayName ?? payload['user_id']?.toString() ?? 'Member';
+  String get _displayName {
+    final name = member?.displayName ?? payload['display_name']?.toString();
+    if (name != null && name.trim().isNotEmpty) return name;
+    return 'Member';
+  }
 
-  String? get _avatarUrl => member?.avatarUrl;
+  String? get _avatarUrl => member?.avatarUrl ?? payload['avatar_url']?.toString();
 
   int get _batteryPct => payload['battery_pct'] as int? ?? 100;
 

@@ -55,25 +55,12 @@
                       android:path="/" />
             </intent-filter>
 
-            <!-- Deep links: group invite + room join -->
-            <intent-filter android:autoVerify="true">
+            <!-- Deep links: group invite + room join (URI scheme, no domain needed) -->
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data
-                    android:scheme="https"
-                    android:host="syncup.app"
-                    android:pathPrefix="/join/group/"/>
-            </intent-filter>
-
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data
-                    android:scheme="https"
-                    android:host="syncup.app"
-                    android:pathPrefix="/join/room/"/>
+                <data android:scheme="com.syncup.app" android:host="join"/>
             </intent-filter>
 
         </activity>

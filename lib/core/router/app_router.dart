@@ -19,6 +19,7 @@ import '../../features/profile/screens/profile_screen.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
 import '../services/hive_service.dart';
 import '../../features/profile/bloc/profile_bloc.dart';
+import '../../features/room/model/room_model.dart';
 
 class AppRouter {
   // Routes that do NOT require authentication
@@ -165,7 +166,8 @@ class AppRouter {
           name: 'room-map',
           builder: (context, state) {
             final roomId = state.pathParameters['roomId']!;
-            return RoomMapScreen(roomId: roomId);
+            final room = state.extra as RoomModel;
+            return RoomMapScreen(roomId: roomId, room: room);
           },
         ),
         GoRoute(
@@ -173,7 +175,8 @@ class AppRouter {
           name: 'room-history',
           builder: (context, state) {
             final roomId = state.pathParameters['roomId']!;
-            return RoomHistoryScreen(roomId: roomId);
+            final roomName = state.uri.queryParameters['roomName'] ?? 'Room History';
+            return RoomHistoryScreen(roomId: roomId, roomName: roomName);
           },
         ),
         GoRoute(

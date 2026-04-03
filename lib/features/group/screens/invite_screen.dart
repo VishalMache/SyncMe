@@ -58,9 +58,9 @@ class _InviteScreenState extends State<InviteScreen> {
           return _InviteBody(
             inviteCode: state.inviteCode,
             inviteLink: state.inviteLink,
-            onRefresh: () => context
+            onRotate: () => context
                 .read<GroupBloc>()
-                .add(GroupInviteRequested(widget.groupId)),
+                .add(GroupInviteRotateRequested(widget.groupId)),
           );
         },
       ),
@@ -71,12 +71,12 @@ class _InviteScreenState extends State<InviteScreen> {
 class _InviteBody extends StatelessWidget {
   final String inviteCode;
   final String inviteLink;
-  final VoidCallback onRefresh;
+  final VoidCallback onRotate;
 
   const _InviteBody({
     required this.inviteCode,
     required this.inviteLink,
-    required this.onRefresh,
+    required this.onRotate,
   });
 
   void _copyCode(BuildContext context) {
@@ -86,8 +86,10 @@ class _InviteBody extends StatelessWidget {
     );
   }
 
+  String get _appLink => 'com.syncup.app://join/group/$inviteCode';
+
   void _copyLink(BuildContext context) {
-    Clipboard.setData(ClipboardData(text: inviteLink));
+    Clipboard.setData(ClipboardData(text: _appLink));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Invite link copied!')),
     );
@@ -95,7 +97,7 @@ class _InviteBody extends StatelessWidget {
 
   void _share() {
     Share.share(
-      'Join my SyncUp group!\n\nCode: $inviteCode\nLink: $inviteLink',
+      'Join my SyncUp group!\n\nCode: $inviteCode\nLink: $_appLink',
       subject: 'SyncUp Group Invite',
     );
   }
@@ -192,7 +194,7 @@ class _InviteBody extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 QrImageView(
-                  data: inviteLink,
+                  data: _appLink,
                   version: QrVersions.auto,
                   size: 180,
                   backgroundColor: Colors.white,
@@ -252,13 +254,22 @@ class _InviteBody extends StatelessWidget {
 
           const SizedBox(height: 24),
 
-          // ── Refresh invite ───────────────────────────────────────────────
-          TextButton.icon(
-            onPressed: onRefresh,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+          // ── Revoke & Rotate invite ─────────────────────────────────────────
+          OutlinedButton.icon(
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Rotating invite code. Old code revoked.')),
+              );
+              onRotate();
+            },
+            icon: const Icon(Icons.security_update_warning_rounded, size: 18, color: Colors.deepOrange),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Colors.deepOrange),
+              foregroundColor: Colors.deepOrange,
+            ),
             label: const Text(
-              'Generate new invite',
-              style: TextStyle(fontFamily: 'Poppins'),
+              'Rotate Invite Code',
+              style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold),
             ),
           ),
 

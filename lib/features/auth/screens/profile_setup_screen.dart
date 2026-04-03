@@ -2,8 +2,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
+import '../../../core/utils/image_picker_util.dart';
 import '../../../features/profile/bloc/profile_bloc.dart';
+import '../../../core/utils/validators.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
@@ -41,20 +42,24 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   }
 
   Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 512,
-      maxHeight: 512,
-      imageQuality: 85,
-    );
-    if (picked != null) {
-      setState(() => _pickedImage = File(picked.path));
-      if (mounted) {
-        context
-            .read<ProfileBloc>()
-            .add(ProfileAvatarUploadRequested(_pickedImage!));
+    try {
+      final file = await ImagePickerUtil.pickAndValidateAvatar();
+      if (file != null) {
+        setState(() => _pickedImage = file);
+        if (mounted) {
+          context
+              .read<ProfileBloc>()
+              .add(ProfileAvatarUploadRequested(_pickedImage!));
+        }
       }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceAll('Exception: ', '')),
+          backgroundColor: const Color(0xFFC0392B),
+        ),
+      );
     }
   }
 
@@ -176,12 +181,13 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 // Display name
                 TextFormField(
                   controller: _nameController,
+                  maxLength: 50,
                   decoration: const InputDecoration(
                     labelText: 'Display Name',
                     prefixIcon: Icon(Icons.person_outline_rounded),
+                    counterText: '',
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Name is required' : null,
+                  validator: Validators.validateDisplayName,
                 ),
 
                 const SizedBox(height: 16),
@@ -194,6 +200,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     labelText: 'Phone (optional)',
                     prefixIcon: Icon(Icons.phone_outlined),
                   ),
+                  validator: Validators.validatePhone,
                 ),
 
                 const SizedBox(height: 16),
@@ -201,13 +208,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 // Bio
                 TextFormField(
                   controller: _bioController,
+                  decoration: const InputDecoration(labelText: 'Bio'),
+                  validator: Validators.validateBio,
+                  maxLength: Validators.maxBioLength,
                   maxLines: 3,
-                  maxLength: 150,
-                  decoration: const InputDecoration(
-                    labelText: 'Bio (optional)',
-                    prefixIcon: Icon(Icons.info_outline_rounded),
-                    alignLabelWithHint: true,
-                  ),
                 ),
 
                 const SizedBox(height: 32),

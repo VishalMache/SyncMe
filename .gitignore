@@ -52,3 +52,8 @@ firebase_options.dart
 # Environment variables
 .env
 
+# Keystore and signing
+*.keystore
+*.jks
+key.properties
+

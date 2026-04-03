@@ -4,6 +4,12 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'room_model.freezed.dart';
 part 'room_model.g.dart';
 
+class RoomStatus {
+  static const pending = 'pending';
+  static const active = 'active';
+  static const ended = 'ended';
+}
+
 @freezed
 class RoomModel with _$RoomModel {
   const factory RoomModel({

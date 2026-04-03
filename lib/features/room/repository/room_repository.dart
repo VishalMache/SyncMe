@@ -71,14 +71,26 @@ class RoomRepository {
         .from('rooms')
         .select()
         .eq('group_id', groupId)
-        .neq('status', 'ended')
         .order('created_at', ascending: false);
 
     return response.map<RoomModel>((r) => RoomModel.fromJson(r)).toList();
   }
 
+  DateTime? _lastJoinAttempt;
+  static const Duration _joinCooldown = Duration(seconds: 3);
+
   // ── 5. Join room by code ─────────────────────────────────────────────────
   Future<RoomModel> joinRoomByCode(String roomCode) async {
+    // Rate limiting check
+    if (_lastJoinAttempt != null) {
+      final timeSinceLastAttempt = DateTime.now().difference(_lastJoinAttempt!);
+      if (timeSinceLastAttempt < _joinCooldown) {
+        final remainingSeconds = (_joinCooldown - timeSinceLastAttempt).inSeconds;
+        throw Exception('Please wait $remainingSeconds seconds before trying again');
+      }
+    }
+    _lastJoinAttempt = DateTime.now();
+
     final response = await _client
         .from('rooms')
         .select()
@@ -222,4 +234,12 @@ class RoomRepository {
   void unsubscribe(RealtimeChannel channel) {
     _client.removeChannel(channel);
   }
-}
+
+  // ── 11. Delete room (creator only) ───────────────────────────────────────
+  Future<void> deleteRoom(String roomId) async {
+    debugPrint('🔄 ROOM: deleting $roomId...');
+    // This will delete room, members, route_logs, etc. if ON DELETE CASCADE is set
+    await _client.from('rooms').delete().eq('id', roomId);
+    debugPrint('✅ ROOM: deleted');
+  }
+}

@@ -6,6 +6,7 @@ import '../bloc/group_bloc.dart';
 import '../model/group_model.dart';
 import '../model/member_model.dart';
 import '../../room/bloc/room_bloc.dart';
+import '../../room/model/room_model.dart';
 
 class GroupDashboardScreen extends StatefulWidget {
   final String groupId;
@@ -16,8 +17,11 @@ class GroupDashboardScreen extends StatefulWidget {
 }
 
 class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
-  GroupModel? _cachedGroup;
-  List<MemberModel>? _cachedMembers;
+  GroupModel? _group;
+  List<MemberModel> _members = [];
+  List<RoomModel> _rooms = [];
+  bool _isLoadingGroup = true;
+  String _groupError = '';
 
   @override
   void initState() {
@@ -26,38 +30,87 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
     context.read<RoomBloc>().add(GroupRoomsLoadRequested(widget.groupId));
   }
 
+  Future<void> _deleteRoom(String roomId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete History', style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
+        content: const Text(
+          'Are you sure you want to delete this room and all its history? This action cannot be undone.',
+          style: TextStyle(fontFamily: 'Poppins'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: Color(0xFFC0392B))),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true && mounted) {
+      // ✅ Optimistic update — remove from local list immediately for instant UI response
+      setState(() {
+        _rooms = _rooms.where((r) => r.id != roomId).toList();
+      });
+      // Dispatch to BLoC for actual DB deletion (happens in background)
+      context.read<RoomBloc>().add(RoomDeleteRequested(roomId: roomId, groupId: widget.groupId));
+    }
+  }
+
+
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<GroupBloc, GroupState>(
-      builder: (context, state) {
-        // Cache the latest valid data for this specific group
-        if (state is GroupLoaded && state.group.id == widget.groupId) {
-          _cachedGroup = state.group;
-          _cachedMembers = state.members;
-        }
+    return MultiBlocListener(
+      listeners: [
+        // Listen to GroupBloc to get group details and members
+        BlocListener<GroupBloc, GroupState>(
+          listener: (context, state) {
+            if (state is GroupLoaded && state.group.id == widget.groupId) {
+              setState(() {
+                _group = state.group;
+                _members = state.members;
+                _isLoadingGroup = false;
+                _groupError = '';
+              });
+            } else if (state is GroupError) {
+              setState(() {
+                _groupError = state.message;
+                _isLoadingGroup = false;
+              });
+            }
+          },
+        ),
+        // Listen to RoomBloc — fires on initial load AND after deletion
+        BlocListener<RoomBloc, RoomState>(
+          listener: (context, state) {
+            if (state is GroupRoomsLoaded) {
+              setState(() {
+                _rooms = state.rooms.where((r) => r.groupId == widget.groupId).toList();
+              });
+            }
+          },
+        ),
+      ],
+      child: _buildBody(),
+    );
+  }
 
-        // Always show the screen if we have cached data to prevent blanking and infinite loaders
-        if (_cachedGroup != null && _cachedMembers != null) {
-          return _GroupDashboard(
-            group: _cachedGroup!,
-            memberCount: _cachedMembers!.length,
-          );
-        }
-
-        if (state is GroupError) {
-          return Scaffold(
-            appBar: AppBar(
-              backgroundColor: const Color(0xFF2C3E50),
-              foregroundColor: Colors.white,
-            ),
-            body: Center(child: Text(state.message)),
-          );
-        }
-
-        return const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        );
-      },
+  Widget _buildBody() {
+    if (_groupError.isNotEmpty) {
+      return Scaffold(
+        appBar: AppBar(backgroundColor: const Color(0xFF2C3E50), foregroundColor: Colors.white),
+        body: Center(child: Text(_groupError)),
+      );
+    }
+    if (_isLoadingGroup || _group == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    return _GroupDashboard(
+      group: _group!,
+      memberCount: _members.length,
+      rooms: _rooms,
+      onDeleteRoom: _deleteRoom,
     );
   }
 }
@@ -65,10 +118,14 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
 class _GroupDashboard extends StatelessWidget {
   final GroupModel group;
   final int memberCount;
+  final List<RoomModel> rooms;
+  final Future<void> Function(String roomId) onDeleteRoom;
 
   const _GroupDashboard({
     required this.group,
     required this.memberCount,
+    required this.rooms,
+    required this.onDeleteRoom,
   });
 
   Widget _emptyRoomsCard() {
@@ -253,122 +310,102 @@ class _GroupDashboard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            BlocBuilder<RoomBloc, RoomState>(
-              buildWhen: (previous, current) {
-                // Ignore these states to prevent the background screen from fighting RoomLobbyScreen
-                return current is GroupRoomsLoaded;
-              },
-              builder: (context, roomState) {
-                if (roomState is! GroupRoomsLoaded) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
-                      context.read<RoomBloc>().add(GroupRoomsLoadRequested(group.id));
-                    }
-                  });
-                  return _emptyRoomsCard();
-                }
-
-                final rooms = roomState.rooms
-                    .where((r) => r.groupId == group.id)
-                    .toList();
-
-                if (rooms.isEmpty) return _emptyRoomsCard();
-                
-                return Column(
-                  children: rooms.map((room) {
-                    final isActive = room.status == 'active';
-                    return GestureDetector(
-                      onTap: () async {
-                        await context.push('/room/${room.id}/lobby');
-                        if (context.mounted) {
-                          context.read<RoomBloc>().add(
-                              GroupRoomsLoadRequested(group.id));
-                        }
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: isActive
-                              ? Border.all(
-                                  color: const Color(0xFF27AE60)
-                                      .withAlpha(80))
-                              : null,
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isActive
-                                    ? const Color(0xFF27AE60)
-                                    : const Color(0xFFFF8A65),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                children: [
-                                  Text(room.name,
-                                      style: const TextStyle(
-                                        fontFamily: 'Poppins',
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: Color(0xFF2C3E50),
-                                      )),
-                                  if (room.roomCode != null)
-                                    Text('Code: ${room.roomCode}',
-                                        style: const TextStyle(
-                                          fontFamily: 'Poppins',
-                                          fontSize: 12,
-                                          color: Color(0xFF7F8C8D),
-                                        )),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: (isActive
-                                        ? const Color(0xFF27AE60)
-                                        : const Color(0xFFFF8A65))
-                                    .withAlpha(30),
-                                borderRadius:
-                                    BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                room.status.toUpperCase(),
-                                style: TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: isActive
-                                      ? const Color(0xFF27AE60)
-                                      : const Color(0xFFFF8A65),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(Icons.chevron_right_rounded,
-                                color: Color(0xFF7F8C8D)),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
-            ),
+            // Rooms are passed from parent StatefulWidget which holds local state
+            _buildRoomList(context),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRoomList(BuildContext context) {
+    if (rooms.isEmpty) {
+      // If local state is empty, show card but also check via BlocBuilder
+      return BlocBuilder<RoomBloc, RoomState>(
+        buildWhen: (prev, curr) => curr is GroupRoomsLoaded,
+        builder: (context, state) {
+          if (state is GroupRoomsLoaded) {
+            final filtered = state.rooms.where((r) => r.groupId == group.id).toList();
+            if (filtered.isNotEmpty) return _roomListItems(context, filtered);
+          }
+          return _emptyRoomsCard();
+        },
+      );
+    }
+    return _roomListItems(context, rooms);
+  }
+
+  Widget _roomListItems(BuildContext context, List<RoomModel> roomList) {
+    return Column(
+      children: roomList.map((room) {
+        final isActive = room.status == 'active';
+        return GestureDetector(
+          onTap: () async {
+            if (room.status == 'ended') {
+              await context.push('/room/${room.id}/history?roomName=${Uri.encodeComponent(room.name)}');
+            } else {
+              await context.push('/room/${room.id}/lobby');
+            }
+            if (context.mounted) {
+              context.read<RoomBloc>().add(GroupRoomsLoadRequested(group.id));
+            }
+          },
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: isActive ? Border.all(color: const Color(0xFF27AE60).withAlpha(80)) : null,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isActive ? const Color(0xFF27AE60) : const Color(0xFFFF8A65),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(room.name, style: const TextStyle(fontFamily: 'Poppins', fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF2C3E50))),
+                      if (room.roomCode != null)
+                        Text('Code: ${room.roomCode}', style: const TextStyle(fontFamily: 'Poppins', fontSize: 12, color: Color(0xFF7F8C8D))),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (isActive ? const Color(0xFF27AE60) : const Color(0xFFFF8A65)).withAlpha(30),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    room.status.toUpperCase(),
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: isActive ? const Color(0xFF27AE60) : const Color(0xFFFF8A65),
+                    ),
+                  ),
+                ),
+                if (room.status == 'ended')
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFC0392B), size: 20),
+                    onPressed: () => onDeleteRoom(room.id),
+                  ),
+                const Icon(Icons.chevron_right_rounded, color: Color(0xFF7F8C8D)),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 }

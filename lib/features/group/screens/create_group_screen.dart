@@ -2,8 +2,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
+import '../../../core/utils/image_picker_util.dart';
 import '../bloc/group_bloc.dart';
+import '../../../core/utils/validators.dart';
 
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
@@ -15,26 +16,30 @@ class CreateGroupScreen extends StatefulWidget {
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _descController = TextEditingController();
+  final _descriptionController = TextEditingController();
   File? _avatarFile;
   bool _isSubmitting = false;
 
   @override
   void dispose() {
     _nameController.dispose();
-    _descController.dispose();
+    _descriptionController.dispose();
     super.dispose();
   }
 
   Future<void> _pickAvatar() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 512,
-      maxHeight: 512,
-      imageQuality: 85,
-    );
-    if (picked != null) setState(() => _avatarFile = File(picked.path));
+    try {
+      final file = await ImagePickerUtil.pickAndValidateAvatar();
+      if (file != null) setState(() => _avatarFile = file);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceAll('Exception: ', '')),
+          backgroundColor: const Color(0xFFC0392B),
+        ),
+      );
+    }
   }
 
   void _submit() {
@@ -42,9 +47,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     setState(() => _isSubmitting = true);
     context.read<GroupBloc>().add(GroupCreateRequested(
           name: _nameController.text.trim(),
-          description: _descController.text.trim().isEmpty
+          description: _descriptionController.text.trim().isEmpty
               ? null
-              : _descController.text.trim(),
+              : _descriptionController.text.trim(),
           avatarFile: _avatarFile,
         ));
   }
@@ -138,35 +143,20 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 // Group name
                 TextFormField(
                   controller: _nameController,
-                  maxLength: 50,
-                  decoration: const InputDecoration(
-                    labelText: 'Group Name',
-                    prefixIcon: Icon(Icons.group_outlined),
-                    counterText: '',
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return 'Group name is required';
-                    }
-                    if (v.trim().length < 3) {
-                      return 'Name must be at least 3 characters';
-                    }
-                    return null;
-                  },
+                  decoration: const InputDecoration(labelText: 'Group Name'),
+                  validator: Validators.validateGroupName,
+                  maxLength: Validators.maxGroupNameLength,
                 ),
 
                 const SizedBox(height: 16),
 
                 // Description
                 TextFormField(
-                  controller: _descController,
+                  controller: _descriptionController,
+                  decoration: const InputDecoration(labelText: 'Description (optional)'),
+                  validator: Validators.validateDescription,
+                  maxLength: Validators.maxDescriptionLength,
                   maxLines: 3,
-                  maxLength: 200,
-                  decoration: const InputDecoration(
-                    labelText: 'Description (optional)',
-                    prefixIcon: Icon(Icons.info_outline_rounded),
-                    alignLabelWithHint: true,
-                  ),
                 ),
 
                 const SizedBox(height: 32),

@@ -65,7 +65,6 @@ dependencies:
   google_sign_in: ^6.2.1
 
   # Deep Links
-  app_links: ^6.3.3
 
   # UI
   cached_network_image: ^3.4.1

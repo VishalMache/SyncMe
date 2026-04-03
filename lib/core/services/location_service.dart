@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../features/room/repository/route_repository.dart';
 import 'connectivity_service.dart';
 import 'foreground_location_service.dart';
 
@@ -15,12 +17,18 @@ class LocationService {
   final SupabaseClient _client = Supabase.instance.client;
   final Battery _battery = Battery();
   final ConnectivityService _connectivityService;
+  final RouteRepository _routeRepository;
 
   StreamSubscription<Position>? _positionSub;
   Timer? _broadcastTimer;
+  Timer? _routeTimer;
   Timer? _batteryTimer;
   Position? _lastPosition;
+  Position? _lastBroadcastPosition;
+  static const double _minBroadcastDistanceMeters = 5.0;
   String? _activeRoomId;
+  String? _displayName;
+  String? _avatarUrl;
   bool _isPaused = false;
   bool _isSos = false;
   int _cachedBatteryPct = 100;
@@ -37,8 +45,14 @@ class LocationService {
   /// Set by the UI layer to receive marker tap events with the tapped userId.
   void Function(String userId)? onMarkerTap;
 
-  LocationService({required ConnectivityService connectivityService})
-      : _connectivityService = connectivityService;
+  /// Set by the UI layer to receive pin tap events with the tapped pinId.
+  void Function(String pinId)? onPinTap;
+
+  LocationService({
+    required ConnectivityService connectivityService,
+    required RouteRepository routeRepository,
+  })  : _connectivityService = connectivityService,
+        _routeRepository = routeRepository;
 
   // ── 1. Request permissions ────────────────────────────────────────────────
   Future<bool> requestLocationPermissions() async {
@@ -67,7 +81,7 @@ class LocationService {
   }
 
   // ── 2. Start tracking ─────────────────────────────────────────────────────
-  Future<void> startTracking(String roomId, {String roomName = 'Room'}) async {
+  Future<void> startTracking(String roomId, {String roomName = 'Room', String? displayName, String? avatarUrl}) async {
     if (_activeRoomId == roomId) {
       debugPrint('⚠️ LOCATION: already tracking room $roomId');
       return;
@@ -82,6 +96,8 @@ class LocationService {
     await ForegroundLocationService.startService(roomName);
 
     _activeRoomId = roomId;
+    _displayName = displayName;
+    _avatarUrl = avatarUrl;
     _isPaused = false;
     debugPrint('🔄 LOCATION: starting tracking for room $roomId');
 
@@ -125,6 +141,12 @@ class LocationService {
       (_) => _broadcastLocation(),
     );
 
+    // Start DB route logging timer — every 30 seconds
+    _routeTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _appendRoutePoint(),
+    );
+
     // Start battery cache timer
     _startBatteryTimer();
 
@@ -133,7 +155,7 @@ class LocationService {
     _broadcastChannel!.subscribe();
 
     // Broadcast immediately on start
-    await _broadcastLocation();
+    await _broadcastLocation(force: true);
   }
 
   // ── 3. Stop tracking ──────────────────────────────────────────────────────
@@ -141,13 +163,18 @@ class LocationService {
     debugPrint('🔄 LOCATION: stopping tracking');
     _broadcastTimer?.cancel();
     _broadcastTimer = null;
+    _routeTimer?.cancel();
+    _routeTimer = null;
     _batteryTimer?.cancel();
     _batteryTimer = null;
     _offlineQueue.clear();
     await _positionSub?.cancel();
     _positionSub = null;
     _activeRoomId = null;
+    _displayName = null;
+    _avatarUrl = null;
     _lastPosition = null;
+    _lastBroadcastPosition = null;
     _isPaused = false;
     _isSos = false;
 
@@ -168,31 +195,31 @@ class LocationService {
     _isPaused = true;
     _positionSub?.pause();
     debugPrint('⏸ LOCATION: paused (GPS stream frozen)');
-    _broadcastLocation(); // broadcast paused state immediately
+    _broadcastLocation(force: true); // broadcast paused state immediately
   }
 
   void resumeTracking() {
     _isPaused = false;
     _positionSub?.resume();
     debugPrint('▶️ LOCATION: resumed (GPS stream active)');
-    _broadcastLocation(); // broadcast resumed state immediately
+    _broadcastLocation(force: true); // broadcast resumed state immediately
   }
 
   // ── 4b. SOS ───────────────────────────────────────────────────────────────
   void startSos() {
     _isSos = true;
     debugPrint('🚨 LOCATION: SOS started');
-    _broadcastLocation();
+    _broadcastLocation(force: true);
   }
 
   void stopSos() {
     _isSos = false;
     debugPrint('🚨 LOCATION: SOS stopped');
-    _broadcastLocation();
+    _broadcastLocation(force: true);
   }
 
   // ── 4c. Force immediate broadcast ────────────────────────────────────────
-  Future<void> broadcastNow() => _broadcastLocation();
+  Future<void> broadcastNow() => _broadcastLocation(force: true);
 
   // ── 4d. Battery timer ───────────────────────────────────────────────────
   void _startBatteryTimer() {
@@ -204,12 +231,41 @@ class LocationService {
     _battery.batteryLevel.then((v) => _cachedBatteryPct = v);
   }
 
+  // ── 4e. DB Route appending ──────────────────────────────────────────────
+  Future<void> _appendRoutePoint() async {
+    if (_isPaused || _lastPosition == null || _activeRoomId == null) return;
+    
+    await _routeRepository.appendPoint(
+      roomId: _activeRoomId!,
+      latitude: _lastPosition!.latitude,
+      longitude: _lastPosition!.longitude,
+      isSos: _isSos,
+    );
+  }
+
   // ── 5. Broadcast location via Supabase Broadcast ─────────────────────────
-  Future<void> _broadcastLocation() async {
+  Future<void> _broadcastLocation({bool force = false}) async {
     if (_activeRoomId == null) return;
     if (_lastPosition == null) {
       debugPrint('⚠️ LOCATION: no position yet — skipping broadcast');
       return;
+    }
+
+    // Optimization: Skip broadcast if stationary and not forced
+    if (!force && _lastBroadcastPosition != null) {
+      final distance = Geolocator.distanceBetween(
+        _lastBroadcastPosition!.latitude,
+        _lastBroadcastPosition!.longitude,
+        _lastPosition!.latitude,
+        _lastPosition!.longitude,
+      );
+
+      if (distance < _minBroadcastDistanceMeters) {
+        debugPrint(
+          '📡 LOCATION: skipping broadcast (stationary, moved ${distance.toStringAsFixed(1)}m)',
+        );
+        return;
+      }
     }
 
     final uid = _client.auth.currentUser?.id;
@@ -223,6 +279,8 @@ class LocationService {
       'battery_pct': _cachedBatteryPct,
       'is_paused': _isPaused,
       'is_sos': _isSos,
+      'display_name': _displayName,
+      'avatar_url': _avatarUrl,
       'timestamp': DateTime.now().toUtc().toIso8601String(),
     };
 
@@ -256,6 +314,7 @@ class LocationService {
         cb(payload);
       }
 
+      _lastBroadcastPosition = _lastPosition;
       debugPrint('📡 LOCATION: broadcast sent → uid=$uid');
     } catch (e) {
       debugPrint('❌ LOCATION: broadcast failed → $e');
