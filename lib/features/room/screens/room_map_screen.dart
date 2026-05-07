@@ -18,6 +18,10 @@ import '../widgets/pin_detail_sheet.dart';
 import '../widgets/sos_button_widget.dart';
 import '../model/room_member_model.dart';
 import '../model/room_model.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/constants/app_sizes.dart';
+import '../../../core/constants/app_radii.dart';
 
 class RoomMapScreen extends StatefulWidget {
   final String roomId;
@@ -298,7 +302,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   Positioned.fill(
                     child: IgnorePointer(
                       child: Container(
-                        color: const Color(0xFFC0392B).withAlpha(50),
+                        color: AppColors.error.withOpacity(0.2),
                       ),
                     ),
                   ),
@@ -330,7 +334,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                       FloatingActionButton.small(
                         heroTag: 'follow',
                         backgroundColor: mapState.followMyLocation
-                            ? const Color(0xFFFF8A65)
+                            ? AppColors.primary
                             : Colors.white,
                         onPressed: () =>
                             _mapBloc.add(const MapCameraFollowToggled()),
@@ -338,10 +342,10 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                           Icons.my_location_rounded,
                           color: mapState.followMyLocation
                               ? Colors.white
-                              : const Color(0xFF2C3E50),
+                              : AppColors.secondary,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSizes.spacingM),
 
                       // Chat Button
                       FloatingActionButton.small(
@@ -350,20 +354,20 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                         onPressed: () => context.push('/room/${widget.roomId}/chat'),
                         child: const Icon(
                           Icons.chat_bubble_rounded,
-                          color: Color(0xFF2C3E50),
+                          color: AppColors.secondary,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSizes.spacingM),
 
                       // SOS Button (72dp FAB widget)
                       SosButtonWidget(roomId: widget.roomId),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSizes.spacingM),
 
                       // Pause button
                       FloatingActionButton.small(
                         heroTag: 'pause',
                         backgroundColor: mapState.isPaused
-                            ? const Color(0xFFFF8A65)
+                            ? AppColors.primary
                             : Colors.white,
                         onPressed: () => _mapBloc.add(const MapPauseToggled()),
                         child: Icon(
@@ -372,10 +376,10 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                               : Icons.pause_rounded,
                           color: mapState.isPaused
                               ? Colors.white
-                              : const Color(0xFF2C3E50),
+                              : AppColors.secondary,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSizes.spacingM),
 
                       // End room button (creator only)
                       BlocBuilder<RoomBloc, RoomState>(
@@ -385,7 +389,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                                   _currentUid()) {
                             return FloatingActionButton(
                               heroTag: 'end_room',
-                              backgroundColor: const Color(0xFFC0392B),
+                              backgroundColor: AppColors.error,
                               onPressed: () => _confirmEnd(context),
                               child: const Icon(Icons.stop_rounded,
                                   color: Colors.white),
@@ -423,12 +427,10 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('End Room',
-            style: TextStyle(
-                fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
-        content: const Text(
+        title: Text('End Room', style: AppTextStyles.headlineMedium),
+        content: Text(
             'End this room for everyone? This cannot be undone.',
-            style: TextStyle(fontFamily: 'Poppins')),
+            style: AppTextStyles.bodyMedium),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -436,7 +438,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFC0392B)),
+                backgroundColor: AppColors.error),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('End Room',
                 style: TextStyle(color: Colors.white)),
@@ -468,26 +470,23 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingM, vertical: AppSizes.spacingS),
       decoration: BoxDecoration(
-        color: const Color(0xFF2C3E50).withAlpha(220),
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.secondary.withOpacity(0.9),
+        borderRadius: AppRadii.borderM,
       ),
       child: Row(
         children: [
           GestureDetector(
             onTap: onBack,
             child: const Icon(Icons.arrow_back_rounded,
-                color: Colors.white, size: 22),
+                color: Colors.white, size: AppSizes.iconSM),
           ),
-          const SizedBox(width: 12),
-          const Expanded(
+          const SizedBox(width: AppSizes.spacingM),
+          Expanded(
             child: Text(
               'LIVE',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
+              style: AppTextStyles.labelLarge.copyWith(
                 color: Colors.white,
                 letterSpacing: 1.5,
               ),
@@ -497,7 +496,7 @@ class _TopBar extends StatelessWidget {
             padding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFF27AE60),
+              color: AppColors.success,
               borderRadius: BorderRadius.circular(999),
             ),
             child: Row(
@@ -506,12 +505,7 @@ class _TopBar extends StatelessWidget {
                 const SizedBox(width: 4),
                 Text(
                   '$memberCount',
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
+                  style: AppTextStyles.labelMedium.copyWith(color: Colors.white),
                 ),
               ],
             ),
@@ -531,13 +525,13 @@ class _MemberCountPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingL, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(999),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withAlpha(30),
+            color: Colors.black.withOpacity(0.1),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -547,16 +541,11 @@ class _MemberCountPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.people_rounded,
-              size: 16, color: Color(0xFF2C3E50)),
+              size: 16, color: AppColors.secondary),
           const SizedBox(width: 6),
           Text(
             '$count online',
-            style: const TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF2C3E50),
-            ),
+            style: AppTextStyles.labelMedium,
           ),
         ],
       ),

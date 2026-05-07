@@ -51,11 +51,10 @@ Future<void> main() async {
   ForegroundLocationService.initialize();
 
   // ── Debug: verify Supabase credentials are loaded correctly ──
-  debugPrint('🔑 URL: ${SupabaseConstants.supabaseUrl}');
-  debugPrint('🔑 KEY LENGTH: ${SupabaseConstants.supabaseAnonKey.length}');
-  debugPrint(
-    '🔑 KEY START: ${SupabaseConstants.supabaseAnonKey.substring(0, 20)}',
-  );
+  if (kDebugMode) {
+    debugPrint('🔑 URL: ${SupabaseConstants.supabaseUrl}');
+    debugPrint('🔑 KEY LENGTH: ${SupabaseConstants.supabaseAnonKey.length}');
+  }
 
   runApp(const SyncUpApp());
 }

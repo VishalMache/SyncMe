@@ -56,4 +56,5 @@ firebase_options.dart
 *.keystore
 *.jks
 key.properties
+local.properties
 

@@ -75,6 +75,13 @@ class AppTextStyles {
     height: 1.33,
   );
 
+  static const TextStyle labelSmall = TextStyle(
+    fontFamily: _fontFamily,
+    fontWeight: FontWeight.w500,
+    fontSize: 10,
+    height: 1.33,
+  );
+
   static const TextStyle inviteCode = TextStyle(
     fontFamily: 'CourierNew',
     fontWeight: FontWeight.bold,

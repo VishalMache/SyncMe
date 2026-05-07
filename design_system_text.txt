@@ -1,0 +1,2722 @@
+--- PAGE 1 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+ 
+ 
+ 
+🎨  SyncUp 
+UI Design System Document 
+Version 1.0  —  Living Document  —  Modify Freely 
+Analysed from 20 UI Screenshots  •  Flutter / Material Design 3 Compatible 
+ 
+Document Property 
+Value 
+Document Type 
+UI Design System — Screen Specs + Component Library + 
+Design Tokens 
+Purpose 
+Define every visual decision so future designers and AI tools can 
+modify or extend UI consistently 
+Version Control 
+Use the Version Log (Section 12) to track every design change — 
+increment version on any token change 
+Screens Documented 
+20 screens across 6 functional areas (Auth, Groups, Rooms, Map, 
+Chat, Profile) 
+Design Philosophy 
+Outdoor-first • Safety-focused • Clean but warm • Works in bright 
+sunlight on budget Android phones 
+UI Framework 
+Flutter + Material Design 3 components with custom token 
+overrides 
+How to Modify 
+Change a token in Section 2 (Design Tokens) — all components 
+that reference that token update automatically 
+Last Updated 
+Version 1.0 — Initial baseline from design screenshots 
+ 
+ 
+ 
+
+--- PAGE 2 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+🧭  1. Design Philosophy & Principles 
+ 
+SyncUp's visual language is built around one truth: users interact with this app in physically 
+demanding, potentially dangerous outdoor environments. Every design decision must pass the 'trek 
+test' — does it work when you're cold, tired, wearing gloves, in bright sunlight, on a 2G connection, 
+with a dying battery? 
+ 
+Core Design Principles 
+# 
+Principle 
+What It Means in Practice 
+Never Do This 
+1 
+Legibility First 
+Large touch targets (min 48dp), high 
+contrast text, clear hierarchy 
+Small labels, thin fonts, grey-
+on-grey text 
+2 
+Safety is Always 
+Visible 
+SOS button must always be 
+reachable with one thumb, never 
+hidden behind gestures 
+Hide SOS behind a menu or 
+swipe 
+3 
+Warm but Focused 
+Coral orange creates warmth and 
+urgency — use it purposefully for 
+actions 
+Use primary color decoratively 
+without action intent 
+4 
+Offline is Not an Error 
+Offline state is a first-class citizen — 
+show data gracefully, never block 
+the UI 
+Show a blank screen or modal 
+blocking cached data 
+5 
+Glove-Friendly 
+Minimum 48×48dp tap targets, 
+especially on map controls and 
+FABs 
+Tiny close buttons or dense 
+lists 
+6 
+Battery Awareness 
+Light backgrounds, no heavy 
+animations during room sessions 
+Full-screen video backgrounds, 
+constant animations 
+7 
+Trust Through 
+Transparency 
+Always tell the user when location is 
+being shared and to whom 
+Silent background tracking 
+without visible indicator 
+8 
+Modifiable Tokens 
+Every visual decision is a named 
+token — change it in one place 
+Hardcode hex values in widget 
+files 
+ 
+Visual Personality 
+• 
+Adventure + Safety — Not clinical or corporate. Warm coral against clean white feels 
+approachable yet serious. 
+• 
+Calm in Crisis — SOS screens use red but with clear, uncluttered layouts. Panic-proof UI. 
+• 
+Terrain-Aware — Map is always the hero. UI chrome stays thin and translucent when map is 
+active. 
+• 
+Social but Private — Member avatars and names are prominent, but location privacy is 
+always within one tap. 
+ 
+ 
+
+--- PAGE 3 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+🎨  2. Design Tokens (The Source of Truth) 
+ 
+Design tokens are named variables that store every visual constant. When you want to change any 
+visual aspect of SyncUp — colors, typography, spacing, radius — change the token here. All 
+components reference these tokens by name, not by raw value. This is the ONLY place raw hex 
+codes and pixel values should live. 
+ 
+2.1 Color Tokens 
+Swatch 
+Token Name 
+Hex Value 
+Usage 
+#FF8A65 
+colorPrimary 
+--color-primary 
+Primary CTAs, SOS button, FABs, 
+active nav icons, progress bars, key 
+badges 
+#2C3E50 
+colorSecondary 
+--color-secondary 
+App bar backgrounds, dark headers, 
+primary headings, dark theme surfaces 
+#5D8AA8 
+colorAccent 
+--color-accent 
+Room tags, geofence overlays, 
+secondary actions, info banners, links 
+#E0F2F1 
+colorBackground 
+--color-background 
+Main screen background — light mint 
+prevents eye strain in outdoor sun 
+#FFFFFF 
+colorSurface 
+--color-surface 
+Cards, bottom sheets, input fields, 
+modal backgrounds 
+#F8F9FA 
+colorSurfaceVariant 
+--color-surface-
+variant 
+Alternating list rows, subtle section 
+backgrounds 
+#1A1A1A 
+colorOnSurface 
+--color-on-surface 
+Primary text on white/light backgrounds 
+#7F8C8D 
+colorOnSurfaceMuted 
+--color-on-surface-
+muted 
+Captions, timestamps, helper text, 
+disabled labels 
+#DDDDDD 
+colorBorder 
+--color-border 
+Card borders, dividers, input field 
+outlines 
+#27AE60 
+colorSuccess 
+--color-success 
+Online status dots, confirmed joins, 
+success states, Meetup pin 
+#C0392B 
+colorError 
+--color-error 
+SOS confirmation, error banners, offline 
+state, Danger pin 
+#E67E22 
+colorWarning 
+--color-warning 
+Low battery indicator, caution states 
+#2980B9 
+colorInfo 
+--color-info 
+Custom pin type, info toasts, navigate 
+button 
+#37474F 
+colorDarkSurface 
+--color-dark-
+surface 
+Invite screen dark background, chat 
+header dark variant 
+#FF5252 
+colorSosActive 
+--color-sos-active 
+Actively pulsing SOS pin ring, SOS FAB 
+active state 
+ 
+2.2 Typography Tokens 
+
+--- PAGE 4 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Token Name 
+Font 
+Weight 
+Size (sp) 
+Line Height 
+Usage 
+textDisplayLarge 
+Poppins 
+Bold 
+28 
+36 
+Screen 
+titles, hero 
+headlines 
+(Group 
+Dashboard 
+header) 
+textDisplayMedium 
+Poppins 
+SemiBold 
+24 
+32 
+Section 
+headers, 
+group/room 
+names 
+(large) 
+textHeadlineMedium 
+Poppins 
+SemiBold 
+20 
+28 
+Card titles, 
+bottom 
+sheet 
+headings 
+textHeadlineSmall 
+Poppins 
+Medium 
+18 
+24 
+Sub-section 
+labels, 
+member 
+names in 
+lists 
+textBodyLarge 
+Poppins 
+Regular 
+16 
+24 
+Primary 
+body text, 
+message 
+content 
+textBodyMedium 
+Poppins 
+Regular 
+14 
+20 
+Secondary 
+body, 
+description 
+text, sub-
+labels 
+textBodySmall 
+Poppins 
+Regular 
+12 
+18 
+Captions, 
+timestamps, 
+metadata, 
+char 
+counters 
+textLabelLarge 
+Poppins 
+SemiBold 
+14 
+20 
+Button 
+labels (ALL 
+CAPS for 
+primary 
+buttons) 
+textLabelMedium 
+Poppins 
+Medium 
+12 
+16 
+Badge text, 
+status 
+chips, tab 
+labels 
+textCodeMonospace 
+Courier New 
+Bold 
+28 
+36 
+Invite codes 
+(T4X9KR), 
+room codes 
+(TRK92X) 
+— 
+monospace 
+
+--- PAGE 5 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+textMapPin 
+Poppins 
+SemiBold 
+11 
+14 
+Member 
+name labels 
+on map 
+pins — 
+must be 
+legible on 
+map 
+textOffline 
+Poppins 
+SemiBold 
+14 
+20 
+Offline 
+banner text, 
+cached 
+state labels 
+ 
+2.3 Spacing Tokens 
+Token Name 
+Value (dp) 
+Usage 
+spacingXXS 
+4 dp 
+Icon internal padding, tight chip padding 
+spacingXS 
+8 dp 
+Between icon and label, tag internal padding 
+spacingS 
+12 dp 
+Card internal top/bottom padding (compact) 
+spacingM 
+16 dp 
+Default card padding, screen horizontal margin, list 
+item padding 
+spacingL 
+20 dp 
+Section vertical spacing, button vertical padding 
+spacingXL 
+24 dp 
+Between major sections on a screen 
+spacingXXL 
+32 dp 
+Top of screen to first element, hero section spacing 
+spacingSection 
+40 dp 
+Between unrelated sections (e.g. Members → Past 
+Outings) 
+screenHorizontalPadding 
+16 dp 
+Standard left/right padding for all screen content 
+bottomNavHeight 
+56 dp 
+Fixed bottom navigation bar height 
+appBarHeight 
+56 dp 
+Standard app bar height 
+safeAreaBottom 
+Varies 
+Respect device safe area — never overlap home 
+indicator 
+ 
+2.4 Border Radius Tokens 
+Token Name 
+Value (dp) 
+Applied To 
+radiusXS 
+4 dp 
+Inline badges, small tags (PENDING, LIVE) 
+radiusS 
+8 dp 
+Input fields inner radius, small cards 
+radiusM 
+12 dp 
+Standard cards, bottom sheet top corners, stat 
+cards 
+radiusL 
+16 dp 
+Large cards (greeting card, group header card), 
+modals 
+
+--- PAGE 6 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+radiusXL 
+24 dp 
+Primary CTA buttons (pill shape), FAB buttons 
+radiusFull 
+999 dp 
+Circular elements: member avatars, status dots, 
+online indicators, SOS FAB 
+ 
+2.5 Elevation / Shadow Tokens 
+Token Name 
+Shadow Spec 
+Applied To 
+elevationNone 
+No shadow 
+Flat elements: dividers, progress 
+bars, map overlays 
+elevationLow 
+0dp offset, 2dp blur, rgba(0,0,0,0.06) 
+List items, input fields, inactive 
+cards 
+elevationMedium 
+0dp offset, 4dp blur, rgba(0,0,0,0.10) 
+Active cards, bottom navigation, 
+app bar 
+elevationHigh 
+0dp offset, 8dp blur, rgba(0,0,0,0.15) 
+Bottom sheets, FABs, member 
+detail sheet 
+elevationModal 
+0dp offset, 16dp blur, 
+rgba(0,0,0,0.20) 
+SOS confirmation sheet, full 
+modals 
+ 
+2.6 Animation Tokens 
+Token Name 
+Value 
+Applied To 
+durationFast 
+150ms 
+Button press feedback, toggle switches, icon 
+swap 
+durationMedium 
+250ms 
+Card entrance, bottom sheet open/close 
+durationSlow 
+400ms 
+Screen transition, shimmer loop 
+durationSOS 
+800ms 
+SOS pulse ring animation cycle — repeating 
+easingStandard 
+cubic-bezier(0.4, 0.0, 0.2, 
+1) 
+Default for most transitions 
+easingDecelerate 
+cubic-bezier(0.0, 0.0, 0.2, 
+1) 
+Bottom sheet opening, element entering 
+easingAccelerate 
+cubic-bezier(0.4, 0.0, 1, 
+1) 
+Element leaving, sheet closing 
+sosPulseScale 
+1.0 → 1.4 → 1.0 
+SOS pin ring pulsing, SOS confirmation icon 
+ 
+ 
+
+--- PAGE 7 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+🧩  3. Component Library 
+ 
+Every reusable UI component is documented below with its exact visual spec. When prompting AI 
+to build a component, reference it by its Component ID. All measurements are in dp (density-
+independent pixels). 
+ 
+3.1 Buttons 
+Component ID 
+Name 
+Visual Spec 
+Token 
+References 
+State Variants 
+BTN-001 
+Primary CTA 
+Full width, height 
+52dp, radiusXL (pill), 
+colorPrimary fill, white 
+textLabelLarge ALL 
+CAPS, 8dp horizontal 
+icon gap 
+colorPrimary, 
+radiusXL, 
+textLabelLarge 
+Default, Loading 
+(spinner replaces 
+text), Disabled (40% 
+opacity) 
+BTN-002 
+Secondary 
+Outlined 
+Full width, height 
+52dp, radiusXL, 1.5dp 
+colorSecondary 
+border, transparent 
+fill, colorSecondary 
+textLabelLarge 
+colorSecondary, 
+radiusXL, 
+textLabelLarge 
+Default, Pressed (fill 
+colorSurfaceVariant) 
+BTN-003 
+Text / Ghost 
+No border, no fill, 
+colorPrimary or 
+colorMuted text, 
+height 44dp 
+colorPrimary, 
+textLabelMedium 
+Default, Pressed 
+(0.1 opacity overlay) 
+BTN-004 
+Danger CTA 
+Full width, height 
+52dp, colorError fill, 
+white text — used 
+ONLY for SOS 
+confirm and Danger 
+Zone actions 
+colorError, 
+radiusXL 
+Default, Pressed 
+(darken 10%), 3s 
+countdown variant 
+BTN-005 
+Icon + Text 
+CTA 
+Primary CTA + 
+leading icon (24dp), 
+icon gap 8dp — 'New 
+Room →', 'Create 
+Group →' 
+colorPrimary, 
+radiusXL 
+Same as BTN-001 
+BTN-006 
+Circular FAB 
+— SOS 
+72dp diameter circle, 
+colorSosActive fill, 
+'SOS' white text bold 
+14sp, elevationHigh 
+— RIGHT side of 
+map, thumb reach 
+colorSosActive, 
+radiusFull, 
+elevationHigh 
+Default, Active 
+(pulsing outer ring), 
+Pressed (scale 
+0.95) 
+BTN-007 
+Circular FAB 
+— Chat 
+52dp diameter, 
+colorPrimary fill, chat 
+icon 24dp white — 
+RIGHT side of map 
+below SOS 
+colorPrimary, 
+radiusFull, 
+elevationHigh 
+Default, Unread 
+badge (red dot 
+count badge top-
+right) 
+
+--- PAGE 8 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+BTN-008 
+Circular FAB 
+— Pin 
+52dp diameter, 
+colorInfo fill, location 
+pin icon white — 
+RIGHT side of map 
+below Chat 
+colorInfo, 
+radiusFull, 
+elevationHigh 
+Default, Pressed 
+ 
+3.2 Input Fields 
+Component ID 
+Name 
+Visual Spec 
+Behaviour 
+INP-001 
+Standard Text Field 
+radiusS (8dp), 1dp colorBorder 
+stroke, colorSurface fill, height 
+48dp, spacingM padding, 
+textBodyLarge, 
+colorOnSurface 
+Focus: 2dp 
+colorPrimary border. 
+Error: 2dp colorError 
+border + error message 
+below. Character 
+counter top-right when 
+maxLength set. 
+INP-002 
+Multiline Text Area 
+Same as INP-001 but min-
+height 100dp, resize handle 
+bottom-right corner, vertically 
+scrollable 
+Same focus/error 
+states as INP-001. 
+Character counter 
+always visible when 
+maxLength set. 
+INP-003 
+Search Field 
+radiusFull (pill shape), height 
+48dp, grey magnifier icon 20dp 
+left, colorSurfaceVariant fill, no 
+border 
+On focus: white fill, 
+subtle shadow. Clear X 
+button appears when 
+text entered. 
+INP-004 
+Code Display Box 
+colorSecondary or dark fill, 
+textCodeMonospace 28sp ALL 
+CAPS, copy icon button right, 
+centered text 
+Tap copy icon: icon 
+briefly changes to 
+checkmark (150ms). 
+Valid-for timer displays 
+below in italic muted 
+text. 
+ 
+3.3 Cards 
+Component ID 
+Name 
+Visual Spec 
+Contents 
+CRD-001 
+Standard White 
+Card 
+colorSurface, radiusM, 
+elevationLow, spacingM 
+internal padding 
+Generic content 
+container — used for 
+form sections on profile 
+setup, settings rows 
+CRD-002 
+Hero Banner Card 
+Full width, radiusL, 
+colorPrimary fill, white text, 
+spacingXL padding, optional 
+background pattern 
+Greeting card on Home: 
+'Good morning, Alex', 
+trek status, weather + 
+elevation chips 
+CRD-003 
+Stat Card 
+Width ~80dp square (4 per 
+row), radiusM, colorSurface, 
+elevationLow, large bold 
+number colorPrimary, small 
+label colorMuted below 
+Used in Route History 
+(dist/time/members/SOS) 
+and Profile 
+(groups/rooms/treks) 
+
+--- PAGE 9 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+CRD-004 
+Room History 
+Card 
+Full width, radiusM, 
+colorSurface, elevationLow — 
+left thumbnail (map preview 
+image, 72×72dp, radiusS), 
+right: title, date, stats row 
+(clock, people, distance icons), 
+'Replay Route →' link 
+colorPrimary bottom-right 
+Used in Group 
+Dashboard 'Past 
+Outings' and Home 
+'Recent Rooms' 
+CRD-005 
+Member List Card 
+Full width, radiusM, 
+colorSurface, height 72dp — 
+avatar 44dp circle left, name + 
+status subtitle, role badge right 
+Used in Manage 
+Members, Room Lobby 
+member list 
+CRD-006 
+Room Status Card 
+radiusM, colorSurface, 
+elevationLow — thumbnail 
+72×72dp, 'ROOM STATUS' 
+label colorPrimary, room name 
+bold, location caption, 
+PENDING/ACTIVE/ENDED 
+badge 
+Room Lobby top card 
+CRD-007 
+Group Summary 
+Card 
+Full width in Home tab — 
+group name bold, current trip 
+caption, member avatar stack 
++ count, online status dots 
+right 
+Compact group preview 
+on Home screen 
+ 
+3.4 Navigation 
+Component ID 
+Name 
+Visual Spec 
+Items 
+NAV-001 
+Bottom Navigation 
+Bar 
+colorSurface background, 
+elevationMedium, height 56dp + 
+safe area, 4 equal tabs 
+Each tab: 24dp 
+icon + 
+textLabelMedium 
+label. Active: 
+colorPrimary icon 
++ label. Inactive: 
+colorMuted. Tap: 
+scale 
+1.0→1.1→1.0 
+(durationFast) 
+NAV-002 
+App Bar 
+colorSecondary background, white 
+title textHeadlineMedium, left back 
+arrow or logo, right action icons 
+24dp 
+Transparent 
+variant available 
+for map screens 
+where map is the 
+hero 
+NAV-003 
+App Bar — Home 
+colorSecondary background, app 
+logo + name left (44dp icon + bold 
+white text), bell icon + avatar right 
+Notification 
+badge: red dot on 
+bell when unread. 
+Avatar: 36dp 
+circle tappable → 
+Profile 
+
+--- PAGE 10 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+NAV-004 
+Floating Map 
+Controls 
+Right-side vertical FAB group on 
+map — SOS (BTN-006), Chat (BTN-
+007), Pin (BTN-008) — 16dp gap 
+between each 
+elevationHigh, 
+always visible 
+while room is 
+active 
+ 
+3.5 Map Components 
+Component 
+ID 
+Name 
+Visual Spec 
+Behaviour 
+MAP-001 
+Member 
+Avatar Pin 
+44dp circle clip with avatar image, 3dp colored 
+ring (colorSuccess=online, colorError=SOS, 
+colorMuted=paused), name label below 11sp 
+white text on dark pill background 
+Ring pulses 
+(durationSOS) when 
+SOS active. Pin 
+bounces slightly on 
+location update. Tap 
+→ 
+MemberDetailSheet 
+MAP-002 
+Your Own Pin 
+Same as MAP-001 but slightly larger (52dp), 
+colorPrimary ring, 'YOU' label instead of name 
+Always centered on 
+initial map load. 
+Cannot be tapped 
+(it's you). 
+MAP-003 
+SOS Active 
+Pin 
+MAP-001 but red ring, '⚠ [Name] — SOS' red 
+pill label, outer pulsing ring animation 
+colorSosActive ring, 
+animation loops until 
+SOS cancelled or 
+room ends 
+MAP-004 
+Cached/Offline 
+Pin 
+MAP-001 but desaturated, clock icon overlay 
+bottom-right, 'X min ago' label 
+Shows Hive cached 
+position. Ring is 
+grey/muted. No 
+animation. 
+MAP-005 
+Meetup Pin 
+Standard map marker, colorSuccess fill, 
+people group icon inside 
+Label shows pin 
+name. Tap → pin 
+detail tooltip. 
+MAP-006 
+Danger Pin 
+Standard map marker, colorWarning fill, 
+triangle warning icon inside 
+Label shows pin 
+name. Tap → pin 
+detail tooltip. 
+MAP-007 
+Custom Pin 
+Standard map marker, colorInfo fill, location 
+pin icon inside 
+Label shows pin 
+name. Tap → pin 
+detail tooltip. 
+MAP-008 
+Route Polyline 
+3dp wide polyline, one unique color per 
+member from palette 
+(blue/red/green/purple/orange/teal/pink/yellow) 
+Route History 
+screen only. Each 
+member's path uses 
+a different color with 
+colored dot legend. 
+MAP-009 
+Nearby 
+Members Tray 
+Horizontal scroll strip at bottom of map screen, 
+height 100dp, colorSurface card, radiusL top 
+corners — avatar circles with name below, 
+SOS badge if active 
+Drag up to expand. 
+Tap member → 
+MemberDetailSheet. 
+MAP-010 
+Offline 
+Watermark 
+'OFFLINE' large semi-transparent grey text 
+diagonally across map 
+Only when no 
+network. colorMuted 
+
+--- PAGE 11 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+40% opacity. 
+Disappears on 
+reconnect. 
+ 
+3.6 Status Indicators & Badges 
+Component ID 
+Name 
+Visual Spec 
+Values / Colours 
+BDG-001 
+Role Badge 
+Pill shape, radiusXS, 
+textLabelMedium bold, internal 
+padding 4×10dp 
+OWNER: colorPrimary 
+light bg, colorPrimary 
+text. MEMBER: 
+colorAccent light bg, 
+colorAccent text. LEAD: 
+colorSuccess light bg. 
+BDG-002 
+Room Status 
+Badge 
+Pill, radiusXS, 
+textLabelMedium bold 
+PENDING: 
+colorWarning bg/text. 
+ACTIVE / LIVE: 
+colorError bg, white text 
++ red dot. ENDED: 
+colorMuted bg/text. 
+BDG-003 
+Member Count 
+Badge 
+Small circle on group avatar 
+top-right, colorSuccess fill, 
+white count text 10sp 
+Shows online member 
+count. Disappears 
+when 0. 
+BDG-004 
+Unread Count 
+Badge 
+Small circle on chat FAB or tab 
+icon, colorError fill, white 
+number 10sp 
+Shows when unread 
+messages > 0. Max 
+display '99+'. 
+BDG-005 
+Online Status Dot 
+8dp circle, no border 
+colorSuccess=online. 
+colorMuted=offline. 
+colorError=SOS. 
+Position: bottom-right of 
+avatar. 
+BDG-006 
+Battery Indicator 
+In member detail and map pins 
+— icon + percentage text 
+colorSuccess >50%. 
+colorWarning 20–50%. 
+colorError <20%. 
+BDG-007 
+Live Banner 
+Full-width slim bar below app 
+bar, colorError/secondary 
+background, red dot + 'LIVE: 
+[ROOM NAME]' text + 'VIEW 
+MAP' link 
+Only shows when a 
+room is active. Tap 
+VIEW MAP → Room 
+Map Screen. 
+BDG-008 
+SOS Badge 
+Round, colorError bg, white 
+'SOS' text 10sp bold 
+Shows on member 
+avatar in Nearby 
+Members tray when 
+SOS active. 
+BDG-009 
+Queued Message 
+Badge 
+Italic text 'Queued' + hourglass 
+icon below offline message 
+bubble 
+Offline chat messages 
+only. Disappears when 
+message delivered. 
+BDG-010 
+Pin Counter 
+Pill in Drop Pin sheet top-right: 
+'7/10 pins used', colorMuted 
+text 
+colorError when at limit 
+(10/10). Prevents drop 
+at limit. 
+
+--- PAGE 12 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+ 
+3.7 System & Feedback Components 
+Component ID 
+Name 
+Visual Spec 
+When to Show 
+SYS-001 
+Offline Banner 
+Full-width, colorError fill, white 
+text with WiFi-off icon — 'No 
+internet — cached data shown' 
+Show immediately 
+when connectivity_plus 
+detects offline. Dismiss 
+automatically on 
+reconnect. 
+SYS-002 
+Shimmer Loader 
+Grey shimmer animation on 
+placeholder shapes matching 
+the real content layout 
+All async screens 
+during initial data load. 
+Remove when data 
+arrives. 
+SYS-003 
+Empty State 
+Centered illustration (simple 
+icon) + textHeadlineSmall + 
+textBodyMedium + optional 
+CTA button 
+No group yet, no 
+rooms, empty chat, 
+empty history. Each 
+has unique illustration. 
+SYS-004 
+Toast / Snackbar 
+Bottom of screen (above nav 
+bar), colorSecondary/dark bg, 
+white text, height 48dp, auto-
+dismiss 3s 
+Success/error feedback 
+for quick actions (pin 
+dropped, member 
+removed, code copied). 
+SYS-005 
+Bottom Sheet 
+colorSurface, radiusL top 
+corners, drag handle 40×4dp 
+centered colorBorder, 
+elevationModal 
+MemberDetailSheet, 
+DropPinSheet, SOS 
+confirmation. Max 
+height 90% screen. 
+SYS-006 
+Progress Bar 
+Linear, height 6dp, 
+colorPrimary fill, 
+colorSurfaceVariant track, 
+radiusFull caps 
+Room lobby member 
+join progress. 
+Initialising progress on 
+splash. 
+SYS-007 
+Circular Countdown 
+Circular progress indicator, 
+colorError stroke, 3dp stroke 
+width, number countdown text 
+center textDisplayMedium 
+SOS confirmation 
+countdown only. 
+SYS-008 
+Toggle Switch 
+Material 3 Switch, thumb 
+colorPrimary, track 
+colorPrimary 40% on, 
+colorBorder off 
+Settings: Notification 
+toggles, Start 
+Immediately, location 
+pause 
+SYS-009 
+Feature Chip 
+Pill, height 36dp, radiusFull, 
+leading icon 20dp, 
+colorPrimary outline + text, 
+selected: colorPrimary light fill 
+Create Group screen 
+feature selection: Live 
+Tracking, Group Chat, 
+SOS Alerts 
+SYS-010 
+Section Label 
+textLabelMedium, colorAccent, 
+ALL CAPS, letter-spacing 
+1.2dp — used as list section 
+headers 
+'NOTIFICATIONS', 
+'LOCATION 
+SERVICES', 'GROUP 
+ADMINS', 
+'PARTICIPANTS' 
+ 
+ 
+
+--- PAGE 13 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+📱  4. Screen-by-Screen Specifications 
+ 
+Every screen is documented with its layout, components, token references, and interaction rules. 
+Use Screen IDs (SCR-XX) when referencing screens in development prompts. The 'Modify Guide' 
+field in each spec tells you exactly which tokens to change for visual modifications. 
+ 
+SCR-01: Splash Screen 
+Screen ID 
+SCR-01 
+Screen Name 
+Splash Screen 
+Route / Path 
+/splash (initial route) 
+Purpose 
+App initialisation — show brand, load Firebase + Supabase, check auth state, 
+redirect 
+ 
+Property 
+Specification 
+Background 
+Full-bleed mountain trail photo — dark atmospheric (sunset/dusk tone). 
+Image contrast dimmed 30% so text is legible. 
+Logo 
+SyncUp logotype centered — mountain + location pin icon 60dp above 
+wordmark. colorPrimary (#FF8A65). textDisplayLarge bold. 
+Tagline 
+'Keep every member safe.' — textBodyLarge, white, spacingS below 
+logo 
+Progress Bar 
+SYS-006 at bottom — 32dp from bottom safe area. colorPrimary fill. 
+Animated from 0→100% as app initialises. '65%' numeric label right-
+aligned above bar in colorPrimary. 
+Label 
+'INITIALIZING' — textLabelMedium, white, ALL CAPS, left of progress 
+percentage 
+Duration 
+Max 2 seconds — progress reaches 100% then auto-navigate 
+Navigation 
+After load: if authenticated → Home. If not → Login. 
+   To modify: Change background photo path in splash_screen.dart. To change brand color on splash, 
+update colorPrimary token. 
+ 
+SCR-02: Login Screen 
+Screen ID 
+SCR-02 
+Screen Name 
+Login Screen 
+Route / Path 
+/login 
+Purpose 
+Google OAuth entry point — first screen for new or signed-out users 
+ 
+Property 
+Specification 
+
+--- PAGE 14 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Background 
+colorBackground (mint #E0F2F1) — light and clean 
+App Icon 
+Orange rounded square (radiusL) 72dp, white location pin icon inside 
+— centered top, spacingXXL from top 
+App Name 
+'SyncUp' — textDisplayLarge, colorSecondary, centered below icon, 
+spacingXS gap 
+Tagline 
+'Adventure together, safely.' — textBodyMedium, colorMuted, centered 
+Hero Illustration 
+Large circle container (220dp) with coral orange background — 
+mountain scene illustration inside. Centered, spacingXXL top/bottom 
+margin. 
+Bottom Sheet 
+colorSurface, radiusL top corners, drag handle visible — slides up from 
+bottom to show sign-in content 
+Welcome Text 
+'Welcome to SyncUp' — textDisplayMedium, colorSecondary, 
+centered. Subtitle: 'Sign in to keep your group safe during your next 
+trek.' textBodyMedium colorMuted. 
+Google Button 
+BTN-002 (outlined) — Google G logo left, 'Sign in with Google' 
+textLabelLarge. Width 90% of screen. spacingXL below welcome text. 
+Legal Text 
+'Other sign-in options' — textBodySmall colorMuted centered. Terms of 
+Service + Privacy Policy links underlined colorAccent at very bottom. 
+   To modify: Replace illustration by swapping asset path. To add Apple Sign-In (Phase 2), add BTN-002 
+below Google button with Apple logo. 
+ 
+SCR-03: Onboarding Screen 
+Screen ID 
+SCR-03 
+Screen Name 
+Onboarding Screen 
+Route / Path 
+/onboarding 
+Purpose 
+3-slide feature introduction — shown only on first launch (Hive flag 
+'onboarding_complete') 
+ 
+Property 
+Specification 
+Background 
+colorBackground (mint) 
+Skip Link 
+Top-right — textBodyMedium colorPrimary — navigates to Login 
+immediately 
+Illustration Area 
+Top 55% of screen — map/feature screenshot in rounded card 
+(radiusL, slight shadow). Slide 1: map with pins. Slide 2: SOS button. 
+Slide 3: group chat. 
+Title 
+textDisplayMedium bold, colorSecondary, centered below illustration. 
+Slide 1: 'Live Location Tracking'. Slide 2: 'One-Tap SOS Alert'. Slide 3: 
+'Stay Connected'. 
+Description 
+textBodyLarge, colorMuted, centered, spacingS below title. 2–3 
+sentence feature explanation. 
+
+--- PAGE 15 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Slide Indicators 
+Row of 3 dots, spacingL below description. Active: colorPrimary pill 
+20dp wide. Inactive: colorBorder circle 8dp. 
+CTA Button 
+BTN-001 (primary, full width) 'Get Started →' — always visible. Does 
+NOT advance slides — goes straight to Login (skip remaining slides). 
+Slide Caption 
+'Slide X of 3' — textBodySmall colorMuted, centered below button 
+Navigation 
+Horizontal swipe to advance slides. PageView widget. Any slide → 
+Login on Get Started tap. 
+   To add a 4th slide: add new slide content to the slides list array in onboarding_screen.dart and update 
+slide indicators to 4 dots. 
+ 
+SCR-04: Profile Setup Screen 
+Screen ID 
+SCR-04 
+Screen Name 
+Profile Setup Screen 
+Route / Path 
+/profile-setup 
+Purpose 
+First-time profile configuration after Google sign-in 
+ 
+Property 
+Specification 
+Background 
+colorBackground 
+Header 
+Standard back arrow + 'Set Up Your Profile' title — 
+textHeadlineMedium 
+Avatar Upload 
+Large circle 96dp, colorSurfaceVariant fill, placeholder person icon. 
+Camera badge: 28dp circle BTN colorPrimary bottom-right of avatar. 
+Tap → image_picker gallery. New photo previews in circle. 
+Display Name Field 
+INP-001, label 'Display Name', pre-filled from Google account name, 
+editable 
+Phone Number Field 
+INP-001, label 'Phone Number', OPTIONAL badge (BDG colorMuted), 
+placeholder '+1 (555) 000–0000', info icon 'i' right side 
+Bio Field 
+INP-002 multiline, label 'Bio', char counter '0/150' top-right, placeholder 
+'Tell fellow trekkers about your experience...' 
+Privacy Note 
+Lock icon + small text below phone field: 'Your phone number is only 
+used for security and emergency tracking within your trek group. It 
+won't be visible on your public profile.' textBodySmall colorMuted. 
+Continue Button 
+BTN-001 full width, 'Continue →', fixed to bottom of scrollable content 
+   Bio char limit is 150 in this screen (not 100 from PRD — update to whichever is final). Change 
+maxLength in profile_setup_screen.dart. 
+ 
+SCR-05: Home / Main Dashboard 
+Screen ID 
+SCR-05 
+
+--- PAGE 16 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Screen Name 
+Home Dashboard 
+Route / Path 
+/home (default tab) 
+Purpose 
+Primary landing screen — group overview, active room status, recent rooms 
+ 
+Property 
+Specification 
+App Bar 
+NAV-003 — dark colorSecondary, app logo left, notification bell + 
+avatar right 
+Live Room Banner 
+BDG-007 — slim colored bar directly below app bar when a room is 
+active. '● LIVE: RAJMACHI TREK' + 'VIEW MAP' link. Tap entire bar → 
+Room Map Screen. 
+Greeting Card 
+CRD-002 — full width, colorPrimary orange background. 'Good 
+morning/afternoon/evening, [Name]' textDisplayMedium white. Subtitle: 
+group trek status. Two small pill chips: weather (thermometer icon) + 
+elevation (mountain icon). Dynamic based on time of day. 
+Action Buttons Row 
+Two buttons side-by-side: BTN-005 'New Room →' (colorPrimary filled, 
+left) + BTN-002 '👤+ Invite' (outlined, right). spacingM gap between. 
+My Group Section 
+'My Group' textHeadlineMedium + 'Manage' text link colorPrimary right. 
+CRD-007 below — group name, current trip caption, avatar stack (+9 
+overflow), green dots for online members. 
+Recent Rooms Section 
+'Recent Rooms' textHeadlineMedium + history clock icon right. List of 
+CRD-004 room history cards. 
+Bottom Navigation 
+NAV-001 — HOME (house), MAP (map), CHAT (chat bubble), 
+PROFILE (person) 
+Empty States 
+No group: empty state with 'Create your first group' CTA. No rooms: 
+'No recent treks yet'. 
+   Greeting card weather and elevation data requires a weather API integration (not in MVP — show static 
+placeholder text until implemented). 
+ 
+SCR-06: Group Dashboard 
+Screen ID 
+SCR-06 
+Screen Name 
+Group Dashboard 
+Route / Path 
+/group/:groupId 
+Purpose 
+Group management hub — members, rooms, history 
+ 
+Property 
+Specification 
+App Bar 
+Back arrow + 'Group Dashboard' title + 3-dot menu (Edit, Leave Group, 
+Share) 
+Group Header Card 
+CRD-001 centered — 80dp avatar circle with green active dot, group 
+name textDisplayLarge bold, active expedition badge + member count 
+
+--- PAGE 17 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+caption, 'EST. [MONTH YEAR]' in colorMuted ALL CAPS 
+textLabelMedium 
+Action Buttons 
+Horizontal scroll row: BTN-005 'New Room' (filled, colorPrimary), BTN-
+002 '👤+ Invite' (outlined), BTN-003 '✏ Edit' (outlined muted). 
+spacingS gap. Scroll if more actions added. 
+Members Row 
+'Members' textHeadlineMedium + count badge (BDG-003 colorPrimary) 
++ 'View All' link colorPrimary. Horizontal scroll of 44dp avatar circles 
+with name + role label below. Lead member has colorPrimary ring. 
+Past Outings Section 
+'Past Outings' textHeadlineMedium. List of CRD-004 cards: map 
+thumbnail, room name, date top-right, stats row (clock, people, 
+distance), 'Replay Route →' link colorPrimary 
+Empty State — No Rooms 
+Compass illustration + 'No expeditions yet' + 'Create your first Room' 
+BTN-001 
+ 
+SCR-07: Create New Group Screen 
+Screen ID 
+SCR-07 
+Screen Name 
+Create New Group Screen 
+Route / Path 
+/group/create 
+Purpose 
+Group creation form 
+ 
+Property 
+Specification 
+Background 
+colorBackground (mint) 
+Avatar Upload Zone 
+Large dashed-border box (radiusL, dashed colorPrimary 1.5dp), 
+colorSurfaceVariant light fill, camera+ icon 48dp colorPrimary, 'Upload 
+Group Icon' textHeadlineSmall, 'Add a circular avatar for your trekking 
+squad' caption colorMuted, BTN-003 'Add Photo' below 
+Group Name Field 
+INP-001, label 'Group Name (Required)', counter '0/32' top-right, 
+placeholder 'e.g. Summit Seekers 2024', edit icon 🔤 right side 
+Description Field 
+INP-002, label 'Description', placeholder 'What's the plan for this trek? 
+Shared equipment, meeting point, or trail details...' 
+Feature Chips 
+'Include in Group:' label textBodyMedium. SYS-009 chips: 📍 Live 
+Tracking, 💬 Group Chat, 🆘 SOS Alerts. All selected by default. 
+Create Button 
+BTN-001 'Create Group →' fixed bottom 
+ 
+SCR-08: Manage Group Members 
+Screen ID 
+SCR-08 
+Screen Name 
+Manage Group Members Screen 
+Route / Path 
+/group/:groupId/members 
+
+--- PAGE 18 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Purpose 
+Member management — view, search, remove, invite 
+ 
+Property 
+Specification 
+App Bar 
+Back arrow + 'Manage Group Members' + info 'i' icon top-right 
+Search Bar 
+INP-003 full width, 'Search members...' placeholder 
+Group Admins Section 
+SYS-010 label 'GROUP ADMINS'. CRD-005 for owner: avatar with 
+crown badge overlay, 'Alex Rivers (You)', 'Live tracking: Active' subtitle, 
+BDG-001 'OWNER' right 
+Participants Section 
+SYS-010 label 'PARTICIPANTS (12)'. List of CRD-005 cards — avatar, 
+name, status subtitle ('Last seen 2m ago', 'Offline', 'Heading to 
+waypoint 3', 'Live tracking: Active'), BDG-001 'MEMBER' right 
+Remove Action 
+Long-press or swipe-left on member card (non-owner, owner-only) → 
+red delete area slides in. Confirm dialog before deletion. 
+Invite Button 
+BTN-004 'Invite More Members' fixed bottom (danger red color is 
+wrong here — use BTN-001 colorPrimary) 
+Status Subtitle Color 
+'Live tracking: Active' → colorSuccess. 'Offline' → colorMuted. Custom 
+status → colorOnSurface 
+   The 'Invite More Members' button should use BTN-001 (colorPrimary), not a danger red. Update bg to 
+colorPrimary in manage_members_screen.dart. 
+ 
+SCR-09: Invite Members Screen 
+Screen ID 
+SCR-09 
+Screen Name 
+Invite Members Screen 
+Route / Path 
+/group/:groupId/invite 
+Purpose 
+Share group invite code and QR code 
+ 
+Property 
+Specification 
+Background 
+colorDarkSurface (very dark, #37474F variant) — intentionally dark, 
+feels exclusive/secretive 
+Group Label 
+'TREK GROUP: [GROUP NAME]' — textLabelMedium colorPrimary 
+ALL CAPS centered. Subtitle caption below colorMuted. 
+Code Box 
+INP-004 dark card — 'GROUP INVITATION CODE' label 
+textLabelMedium muted small caps. Large code textCodeMonospace 
+colorPrimary. Copy icon right. 'Valid for the next 24 hours' italic caption 
+below. 
+QR Code Card 
+colorSurface white card, radiusL, QR code centered, 'Scan to Join' 
+textHeadlineSmall bold below, caption text. Tap to enlarge QR code 
+full-screen. 
+Share Via Row 
+'SHARE VIA' SYS-010 label. Horizontal row of platform buttons 
+(WhatsApp, Telegram, more). Pill shape dark buttons. 
+
+--- PAGE 19 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Regenerate Button 
+BTN-002 outlined, '↺ REGENERATE CODE' label — calls generate-
+invite Edge Function. Confirmation dialog first. 
+Timer Logic 
+24-hour validity countdown. After expiry: code still shows but marked 
+expired, Regenerate button becomes primary (BTN-001). 
+ 
+SCR-10: Create Trek Room Screen 
+Screen ID 
+SCR-10 
+Screen Name 
+Create Trek Room Screen 
+Route / Path 
+/room/create?groupId=:groupId 
+Purpose 
+Create a new room session 
+ 
+Property 
+Specification 
+Background 
+colorBackground 
+Banner Area 
+Tall rounded card (radiusL, colorSurfaceVariant background) — flame 
+logo/icon placeholder 80dp colorPrimary centered. This is where a 
+room cover image could go in future. 
+Group Tag 
+Pill chip below banner: person icon + 'SHARED WITH: [GROUP 
+NAME]' — colorPrimary text bold 
+Room Name 
+'ROOM NAME' SYS-010 label. INP-001 placeholder 'e.g., Mount 
+Rainier Summit Push' 
+Description 
+'DESCRIPTION' SYS-010 label. INP-002 multiline, placeholder 'Details 
+about the route, meeting point, and expected duration...' 
+Start Immediately Toggle 
+CRD-001 card: 'Start Immediately' textHeadlineSmall + 'Live tracking 
+begins the moment you create' caption. SYS-008 toggle RIGHT-
+aligned, default ON (colorPrimary). 
+Create Button 
+BTN-001 'Create Room →' fixed bottom 
+Logic 
+If Start Immediately ON: room status → 'active' immediately. If OFF: 
+room status → 'pending', shows Room Lobby. 
+ 
+SCR-11: Trek Room Lobby 
+Screen ID 
+SCR-11 
+Screen Name 
+Trek Room Lobby Screen 
+Route / Path 
+/room/:roomId/lobby 
+Purpose 
+Pre-start waiting room — members join before admin starts 
+ 
+Property 
+Specification 
+App Bar 
+Back arrow + 'Trek Room Lobby' + settings gear icon right 
+
+--- PAGE 20 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Room Status Card 
+CRD-006 — thumbnail 72dp, 'ROOM STATUS' label colorPrimary, 
+room name bold textHeadlineMedium, location caption, PENDING 
+badge (BDG-002) 
+Invitation Code Card 
+colorAccent or blue background card — 'Room Invitation Code' label 
+white. Large textCodeMonospace 'TRK92X' white bold. Copy icon. 
+'Share this code with your fellow trekkers' italic caption. QR code faint 
+watermark right side. 
+Members Present 
+'Members Present' textHeadlineSmall bold. 'Waiting for others to join...' 
+caption colorMuted. '5/8' count colorPrimary right. SYS-006 progress 
+bar below (fill = joined/total ratio). 
+Member List 
+List of CRD-005 cards — avatar (initial letter if no photo), name, 
+'Organizer' or 'Trekker' role subtitle, green checkmark icon right when 
+joined. 
+Share FAB 
+Dark circle FAB bottom-right (not colorPrimary) — share icon — opens 
+OS share sheet with room link 
+Start Button 
+BTN-001 'Start Room →' fixed bottom — visible only to room creator. 
+Others see 'Waiting for organizer to start…' muted text. 
+Realtime 
+Members list updates in real-time via Supabase Realtime Presence. 
+Count and progress bar animate as members join. 
+ 
+SCR-12: Live Room Map (Primary Room Screen) 
+Screen ID 
+SCR-12 
+Screen Name 
+Live Room Map Screen 
+Route / Path 
+/room/:roomId/map 
+Purpose 
+PRIMARY — real-time map with all members, SOS, chat, pins 
+ 
+Property 
+Specification 
+App Bar 
+Semi-transparent dark overlay (not full block) — back arrow, room 
+name + '● LIVE' dot + 'End Room' text link colorPrimary (admin only), 
+'8 Members' pill chip right 
+Map 
+Full-screen Google Maps widget behind all UI chrome. Silver/terrain 
+style. Fills entire screen including behind transparent app bar. 
+Member Pins 
+MAP-001 for others, MAP-002 for user, MAP-003 for SOS, MAP-004 
+for offline/cached 
+FAB Group 
+Right side, 16dp from edge, vertically stacked: SOS (BTN-006, 72dp 
+red), Chat (BTN-007, 52dp orange), Pin (BTN-008, 52dp blue). 12dp 
+gap between FABs. 
+Nearby Members Tray 
+MAP-009 — bottom of screen, above nav bar. Horizontal scroll of 
+avatars with SOS badge if applicable. 
+Bottom Navigation 
+NAV-001 — MAP (active), MEMBERS, CHAT, SETTINGS 
+
+--- PAGE 21 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+SOS Active State 
+When SOS triggered: semi-transparent red overlay top of screen, full-
+width. '🆘 [Name] needs help!' banner. Tray member shows SOS 
+badge. 
+Offline State 
+SYS-001 banner top. MAP-010 watermark. MAP-004 pins for all 
+members. 
+ 
+SCR-13: Member Detail Bottom Sheet 
+Screen ID 
+SCR-13 
+Screen Name 
+Member Detail Sheet 
+Route / Path 
+Bottom sheet over SCR-12 
+Purpose 
+Tap a map pin to see member details and action buttons 
+ 
+Property 
+Specification 
+Trigger 
+Tap any member pin on map (not own pin) 
+Sheet 
+SYS-005 — 50% screen height, drag handle top, colorSurface 
+Avatar 
+80dp circle, colorSuccess ring if online, centered, spacingL top margin 
+Name 
+textDisplayMedium bold, centered below avatar, spacingXS gap 
+Group Name 
+'Group: [Group Name]' — textBodyMedium colorMuted centered 
+Stat Cards Row 
+3 equal CRD-003 in horizontal row: 📍 '1.2 km / Away' — 🔋 '67% / 
+Battery' — 📡 'Live / Status'. Battery card uses colorWarning if <20%. 
+Action Buttons 
+Two equal-width buttons side-by-side: BTN-001 '📞 Call' (colorPrimary 
+filled) + BTN-002 '➤ Navigate' (outlined dark). 'Call' opens url_launcher 
+tel: scheme. 'Navigate' opens Google Maps with coordinates. 
+No Phone Number 
+If user has no phone number set: Call button is disabled, greyed, tooltip 
+'Phone number not shared'. 
+ 
+SCR-14: Drop Pin Bottom Sheet 
+Screen ID 
+SCR-14 
+Screen Name 
+Drop Pin Sheet 
+Route / Path 
+Bottom sheet over SCR-12 
+Purpose 
+Drop a shared pin visible to all room members 
+ 
+Property 
+Specification 
+Trigger 
+Tap pin FAB (BTN-008 blue) on map 
+Sheet 
+SYS-005, ~60% screen height 
+
+--- PAGE 22 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Header Row 
+'Drop a Pin' textDisplayMedium bold left + BDG-010 '7/10 pins used' pill 
+right 
+Pin Type Selector 
+3 equal square tiles in row (CRD-001 variant, radiusM): MEETUP 
+(colorSuccess icon + text), DANGER (colorWarning icon + text), 
+CUSTOM (colorInfo icon + text). Selected state: 2dp colored border + 
+light fill. 
+Pin Label Field 
+INP-001, label 'Pin Label', placeholder 'e.g. Ridge View Point' 
+Notes Field 
+INP-002, label 'Notes (Optional)', placeholder 'Steep incline, watch for 
+loose rocks...' 
+Drop Pin Button 
+BTN-001 'Drop Pin' full width 
+At Limit 
+When 10/10 pins used: BTN-001 disabled, error text 'Pin limit reached. 
+Remove a pin to add another.' 
+ 
+SCR-15: SOS Confirmation Sheet 
+Screen ID 
+SCR-15 
+Screen Name 
+SOS Confirmation Sheet 
+Route / Path 
+Bottom sheet + overlay over SCR-12 
+Purpose 
+Prevent accidental SOS — 3-second confirmation before sending 
+ 
+Property 
+Specification 
+Trigger 
+Tap SOS FAB (BTN-006) 
+Map Overlay 
+Scrim: semi-transparent blur overlay behind sheet so map is partially 
+visible 
+Sheet 
+SYS-005, ~65% height, no drag (cannot be dismissed by drag — must 
+use Cancel) 
+Warning Icon 
+64dp circle, colorError fill, white triangle warning inside. Outer pulsing 
+ring: sosPulseScale animation, colorError 30% opacity. 
+Title 
+'Send SOS Alert?' textDisplayMedium colorError bold, centered 
+Description 
+'This will immediately notify all [N] members of your group and 
+emergency services with your live location.' textBodyMedium 
+colorMuted centered 
+Countdown 
+SYS-007 circular countdown — 3 seconds, colorError stroke. Number 
+counts 3→2→1. Auto-sends on 0. 
+Send Button 
+BTN-004 'SOS SEND SOS' — tapping immediately sends (ignoring 
+countdown) 
+Cancel 
+BTN-003 'Cancel' text only below Send button — dismisses sheet 
+ 
+SCR-16: Group Room Chat 
+
+--- PAGE 23 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Screen ID 
+SCR-16 
+Screen Name 
+Group Room Chat Screen 
+Route / Path 
+/room/:roomId/chat 
+Purpose 
+In-room real-time text chat 
+ 
+Property 
+Specification 
+App Bar 
+colorDarkSurface (dark navy) — back arrow, bold group name white 
+textHeadlineMedium, '12 members online' subtitle muted white, map 
+icon + 3-dot menu right 
+System Message 
+Centered pill: '[Name] started the room' — colorSurfaceVariant bg, 
+colorMuted text, textBodySmall. Also used for date dividers ('Today'). 
+Others' Messages 
+Left-aligned — avatar 36dp circle left, sender name textLabelMedium 
+bold above bubble, white bubble (colorSurface) radiusM, dark text, 
+timestamp textBodySmall colorMuted below bubble 
+Own Messages 
+Right-aligned — no avatar, colorPrimary bubble, white text, timestamp 
++ delivery tick (✓ sent, ✓✓ delivered) below right 
+Queued/Offline Messages 
+Own message but italic text, lighter colorPrimary (60% opacity), 
+'Queued ⧗' status below instead of timestamp 
+Scroll to Latest 
+When new messages arrive and not at bottom: floating circular button 
+right side above input, chevron-down icon, red badge with unread 
+count (BDG-004) 
+Input Bar 
+Fixed bottom — colorSurface, 1dp top border colorBorder. Emoji button 
+left, INP-001 'Type a message...' (pill shape, radiusFull), attachment 
+clip icon right, send FAB (52dp colorPrimary circle, arrow icon) 
+rightmost 
+ 
+SCR-17: App Settings Screen 
+Screen ID 
+SCR-17 
+Screen Name 
+Settings Screen 
+Route / Path 
+/settings 
+Purpose 
+Notification preferences, location permissions, app info 
+ 
+Property 
+Specification 
+App Bar 
+Back arrow + 'Settings' title 
+Background 
+colorBackground 
+Notifications Section 
+SYS-010 label 'NOTIFICATIONS'. List of CRD-001 cards with SYS-008 
+toggle right: 'SOS Alerts' (subtitle: Emergency alerts from trek 
+members), 'Room Events' (Updates on basecamp and stays), 'Chat 
+Messages' (Direct and group trek messages). 
+
+--- PAGE 24 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Location Services Section 
+SYS-010 label 'LOCATION SERVICES'. Permissions status card: 
+location icon, 'Permissions Status' bold, 'Always Allowed' colorSuccess 
+below, 'Change' button colorAccent right. Tapping 'Change' → device 
+settings. Info box card: 'ⓘ Background Usage' explanation text. 
+Map Preview 
+Small static map tile in a card — 'MAP PREVIEW MODE' label 
+centered — shows current map style 
+App Info Section 
+SYS-010 label 'APP INFO'. Three CRD-001 rows with right chevron: 
+Privacy Policy, Terms of Service, Help & Support. 
+App Version 
+'[AppName] v2.4.1 (Build 890)' + 'Made for explorers' — textBodySmall 
+colorMuted centered at very bottom 
+Bottom Navigation 
+NAV-001 with Settings tab active 
+ 
+SCR-18: User Profile Screen 
+Screen ID 
+SCR-18 
+Screen Name 
+User Profile Screen 
+Route / Path 
+/profile 
+Purpose 
+View user stats, access settings, edit profile 
+ 
+Property 
+Specification 
+Header Card 
+CRD-002 colorPrimary — 80dp avatar with colorSuccess online dot, 
+name textDisplayMedium white, bio italic white, masked phone '•••••• 
+4567' white, 'Edit Profile' BTN-002 outlined white below 
+Stats Row 
+3 equal CRD-003 in row: Groups count, Rooms count, Treks count — 
+all with colorPrimary numbers, colorMuted labels 
+Settings Section 
+'SETTINGS' SYS-010 label. Three CRD-001 rows: 'Notifications' (bell 
+icon, toggle right), 'Location Access' (pin icon, 'Always On (Required for 
+tracking)', chevron right), 'Privacy & Security' (lock icon, subtitle, 
+chevron right) 
+Danger Zone 
+'DANGER ZONE' label in colorError. Danger actions: 'Delete Account', 
+'Leave Group' — in red text. Confirmation dialog required for both. 
+Bottom Navigation 
+NAV-001 with Profile tab active 
+ 
+SCR-19: Trek Route History Screen 
+Screen ID 
+SCR-19 
+Screen Name 
+Trek Route History Screen 
+Route / Path 
+/room/:roomId/history 
+Purpose 
+Post-trek route replay and statistics 
+ 
+
+--- PAGE 25 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Property 
+Specification 
+App Bar 
+Back arrow + 'Trek Route History' title + 'Room ID: #TREK-992' subtitle 
+colorPrimary + share icon right 
+Trek Title 
+textDisplayLarge bold below app bar, spacingXXL top 
+Date & Duration 
+'Oct 24, 2023 • 8h 45m Total' — textBodyMedium colorMuted, orange 
+dot separator 
+Route Map 
+Compact Google Maps widget (fixed height ~200dp, radiusM) — MAP-
+008 polylines per member, layer selector icon + locate icon floating 
+over map bottom-right 
+Stats Row 
+4 equal CRD-003: distance (📍), time (⏱), members (👥), SOS count 
+(🆘) — SOS card uses colorError tint if count > 0 
+Member Routes 
+'🔀 Member Routes' textHeadlineSmall + icon. List rows: colored dot 
+(MAP-008 color) + member name + role + distance right. Tapping row 
+highlights that member's polyline on map. 
+SOS Events 
+'⚠ SOS Events' textHeadlineSmall colorError. Card per event: red SOS 
+icon, 'Emergency Alert: [Name]' colorError bold, timestamp + trigger 
+context caption. Only shows if SOS count > 0. 
+Replay Button 
+BTN-001 'Replay Route' with play icon, full width bottom. Animates 
+polylines drawing from start on tap. 
+Bottom Navigation 
+NAV-001 with History tab active 
+ 
+SCR-20: Offline State (Map Screen) 
+Screen ID 
+SCR-20 
+Screen Name 
+Offline State — Map Screen Variant 
+Route / Path 
+Variant of SCR-12 when connectivity = none 
+Purpose 
+Show cached data clearly, never block the user 
+ 
+Property 
+Specification 
+Offline Banner 
+SYS-001 — colorError top bar: WiFi-off icon + 'No internet — cached 
+data shown' 
+Map 
+Normal map rendering (cached tiles). MAP-010 'OFFLINE' watermark 
+semi-transparent. 
+Member Pins 
+MAP-004 — desaturated, clock overlay icon, 'Sarah • 12m ago' label 
+tooltip near pin 
+Map Controls 
+Hamburger menu icon top-left, search bar (INP-003), +/- zoom buttons 
+right, locate-me button (colorError tint to show offline) 
+Member Tray Bottom 
+Your own card: avatar, 'Alex (You)' + 'Offline – Cached Location' 
+subtitle, 'LAST SEEN 4M AGO' right with clock icon 
+Bottom Navigation 
+Map icon in colorError to reinforce offline state 
+
+--- PAGE 26 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Auto-Recovery 
+On network restore: SYS-001 disappears, map pings resume, 
+watermark fades out, pins return to normal state 
+ 
+ 
+ 
+
+--- PAGE 27 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+🗺️  5. Navigation Architecture 
+ 
+Screen Flow Diagram (Text Form) 
+From Screen 
+User Action 
+Goes To 
+Back 
+Action 
+SCR-01 Splash 
+Auth check: authenticated 
+SCR-05 Home 
+N/A 
+SCR-01 Splash 
+Auth check: not authenticated 
+SCR-02 Login 
+N/A 
+SCR-02 Login 
+Google Sign-In success (new 
+user) 
+SCR-04 Profile Setup 
+N/A (can't 
+go back) 
+SCR-02 Login 
+Google Sign-In success 
+(returning) 
+SCR-05 Home 
+N/A 
+SCR-03 Onboarding 
+'Get Started' tap or Skip 
+SCR-02 Login 
+N/A 
+SCR-04 Profile Setup 
+'Continue' tap 
+SCR-05 Home 
+N/A (can't 
+go back) 
+SCR-05 Home 
+'New Room' button 
+SCR-10 Create Trek 
+Room 
+Back → 
+SCR-05 
+SCR-05 Home 
+'Invite' button 
+SCR-09 Invite Members 
+Back → 
+SCR-05 
+SCR-05 Home 
+Tap group card / 'Manage' 
+SCR-06 Group 
+Dashboard 
+Back → 
+SCR-05 
+SCR-05 Home 
+Tap room history item 
+SCR-19 Route History 
+Back → 
+SCR-05 
+SCR-05 Home 
+Live banner tap 
+SCR-12 Live Room Map 
+Back → 
+SCR-05 
+SCR-06 Group 
+Dashboard 
+'New Room' button 
+SCR-10 Create Trek 
+Room 
+Back → 
+SCR-06 
+SCR-06 Group 
+Dashboard 
+'Invite' button 
+SCR-09 Invite Members 
+Back → 
+SCR-06 
+SCR-06 Group 
+Dashboard 
+'Replay Route →' on history 
+card 
+SCR-19 Route History 
+Back → 
+SCR-06 
+SCR-06 Group 
+Dashboard 
+Member list 'View All' 
+SCR-08 Manage 
+Members 
+Back → 
+SCR-06 
+SCR-07 Create Group 
+'Create Group →' 
+SCR-06 Group 
+Dashboard (new group) 
+Back → 
+SCR-05 
+Home 
+SCR-08 Manage 
+Members 
+'Invite More Members' 
+SCR-09 Invite Screen 
+Back → 
+SCR-08 
+SCR-10 Create Trek 
+Room 
+'Create Room →' (Start 
+Immediately ON) 
+SCR-12 Live Room Map 
+Back → 
+SCR-06 
+
+--- PAGE 28 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+SCR-10 Create Trek 
+Room 
+'Create Room →' (Start 
+Immediately OFF) 
+SCR-11 Trek Room 
+Lobby 
+Back → 
+SCR-06 
+SCR-11 Room Lobby 
+'Start Room →' (admin) 
+SCR-12 Live Room Map 
+Back → 
+SCR-06 (or 
+stay in 
+lobby) 
+SCR-12 Live Room Map 
+Tap member pin 
+SCR-13 Member Detail 
+Sheet (bottom sheet) 
+Dismiss 
+sheet 
+SCR-12 Live Room Map 
+Tap pin FAB 
+SCR-14 Drop Pin Sheet 
+(bottom sheet) 
+Dismiss 
+sheet 
+SCR-12 Live Room Map 
+Tap SOS FAB 
+SCR-15 SOS 
+Confirmation Sheet 
+(bottom sheet) 
+Cancel in 
+sheet 
+SCR-12 Live Room Map 
+Chat tab in nav 
+SCR-16 Group Room 
+Chat 
+Back → 
+SCR-12 
+SCR-12 Live Room Map 
+'End Room' (admin) 
+SCR-19 Route History 
+(auto after room ends) 
+N/A 
+SCR-18 User Profile 
+'Edit Profile' 
+SCR-04 Profile Setup 
+(edit mode) 
+Back → 
+SCR-18 
+SCR-18 User Profile 
+Settings gear 
+SCR-17 Settings 
+Back → 
+SCR-18 
+ 
+Deep Link Routes 
+URL Pattern 
+Opens 
+Action On Load 
+https://syncup.app/join/group/{token} 
+SCR-08 or SCR-05 
+Call joinGroupByToken(token) → if new 
+member: join + go to SCR-06. If already 
+member: go to SCR-06. 
+https://syncup.app/join/room/{token} 
+SCR-11 or SCR-12 
+Call joinRoomByToken(token) → if room 
+pending: SCR-11 lobby. If room active: 
+SCR-12 map. 
+ 
+ 
+
+--- PAGE 29 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+🔄  6. Screen States Guide 
+ 
+Every screen must handle all 5 states. AI-generated code must implement empty and error states 
+— never leave them as TODO. 
+ 
+State 
+Visual Treatment 
+When to Show 
+Loading 
+SYS-002 Shimmer — placeholder shapes 
+that match real content layout (same card 
+sizes, same spacing). Never show spinner 
+alone on empty screen. 
+Initial data fetch, any async 
+operation > 300ms 
+Loaded 
+Normal content as specified in screen 
+spec 
+Data successfully loaded from 
+Supabase 
+Empty 
+SYS-003 — relevant icon + friendly 
+headline + optional CTA button. Each 
+screen has unique empty copy (see 
+below) 
+No data exists for this 
+user/group/room 
+Error 
+Error icon + 'Something went wrong' 
+headline + error message + 'Retry' BTN-
+002 button. SYS-004 toast for inline 
+errors. 
+Supabase/network error, failed API 
+call 
+Offline 
+SYS-001 banner + show cached data 
+(from Hive) if available. Never show blank 
+screen. 
+No internet connection 
+ 
+Empty State Copy — Screen by Screen 
+Screen 
+Empty State Headline 
+Caption 
+CTA Button 
+SCR-05 Home (no 
+group) 
+Start your first expedition 
+Create a group to invite friends 
+and track your treks together 
+Create Group 
+SCR-05 Home (no 
+rooms) 
+No recent treks yet 
+Create a Room when your 
+group is ready to head out 
+New Room 
+SCR-06 Group 
+Dashboard (no 
+rooms) 
+No expeditions yet 
+Create your first Room to start 
+a live tracking session 
+Create Room 
+SCR-08 Manage 
+Members (only 
+owner) 
+Just you so far 
+Invite friends to your group 
+using a code or link 
+Invite Members 
+SCR-16 Chat (no 
+messages) 
+No messages yet 
+Be the first to say something to 
+the group 
+Type a 
+message... 
+SCR-19 Route 
+History (no history) 
+No route data 
+Route history will appear here 
+after your first trek 
+— 
+ 
+ 
+
+--- PAGE 30 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+🌙  7. Dark Theme Screens 
+ 
+SyncUp is primarily a light theme app, but two screens intentionally use dark backgrounds for 
+distinct purposes. These are NOT part of a system-wide dark mode — they are per-screen design 
+decisions. 
+ 
+Screen 
+Rationale 
+Dark Background 
+Token 
+Key Color Differences 
+SCR-09 Invite Members 
+Dark theme creates a 
+'vault' feeling — 
+exclusive, secretive. The 
+invite code feels like 
+something special being 
+revealed. 
+colorDarkSurface 
+(#37474F variant) 
+Text: white. Code: 
+colorPrimary on dark. 
+Card: colorSurface 
+white floats on dark bg. 
+SCR-16 Group Chat 
+Header 
+Chat app convention — 
+dark header creates 
+contrast between header 
+and white message area 
+below. Familiar pattern 
+(WhatsApp, Telegram). 
+colorSecondary 
+(#2C3E50) 
+Header text: white. 
+Member count: muted 
+white. Nav icons: white. 
+ 
+To add a full system dark mode in v2: add a dark token set that overrides colorBackground, 
+colorSurface, colorOnSurface, and colorBorder. All other tokens remain the same. 
+ 
+ 
+
+--- PAGE 31 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+🗺️  8. Map Design System 
+ 
+Google Maps Style Configuration 
+Property 
+Value 
+Reasoning 
+Map Type 
+MapType.normal (default) or 
+terrain toggle 
+Terrain mode shows elevation — critical 
+for trek planning 
+Map Style 
+Custom JSON — Silver/low-
+saturation style 
+Reduce map visual noise so member 
+pins stand out clearly 
+Compass 
+Enabled (default position: top-
+right) 
+Orientation critical in unfamiliar terrain 
+My Location Button 
+Disabled (replaced by custom 
+locate-me FAB) 
+Custom button fits the UI chrome better 
+Map Toolbar 
+Disabled (Android default 
+navigation toolbar off) 
+Prevents accidental navigation app 
+launch 
+Zoom Controls 
+Disabled (replaced by custom 
++ / - buttons in offline state) 
+Custom controls match app style 
+Initial Zoom Level 
+15.0 (street/trail level) 
+Appropriate detail for trek tracking 
+Min Zoom 
+10.0 
+Prevent zooming out so far members 
+can't be seen 
+Max Zoom 
+19.0 
+High detail for dense trail areas 
+Lite Mode 
+false 
+Lite mode doesn't support real-time 
+marker updates 
+ 
+Member Pin Polyline Color Palette (Route History) 
+Member Slot 
+Hex Color 
+Token Name 
+Member 1 (Lead/Creator) 
+#2196F3 (Material 
+Blue) 
+colorRoute1 
+Member 2 
+#F44336 (Material 
+Red) 
+colorRoute2 
+Member 3 
+#4CAF50 (Material 
+Green) 
+colorRoute3 
+Member 4 
+#9C27B0 (Material 
+Purple) 
+colorRoute4 
+Member 5 
+#FF9800 (Material 
+Orange) 
+colorRoute5 
+Member 6 
+#00BCD4 (Material 
+Teal) 
+colorRoute6 
+
+--- PAGE 32 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Member 7 
+#E91E63 (Material 
+Pink) 
+colorRoute7 
+Member 8+ 
+#795548 (Material 
+Brown, cycle back 
+to start) 
+colorRoute8 
+   Route polylines are 3dp wide. Each color is distinct enough to differentiate on terrain maps. Add more 
+colors by extending this token list. 
+ 
+ 
+
+--- PAGE 33 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+♿  9. Accessibility & Inclusive Design 
+ 
+Requirement 
+Standard 
+Implementation 
+Touch Target Minimum 
+48×48 dp 
+All buttons, FABs, and interactive elements meet this 
+minimum. SOS FAB is 72dp (safety critical). 
+Contrast Ratio — Body 
+Text 
+4.5:1 
+minimum 
+(WCAG AA) 
+colorOnSurface (#1A1A1A) on colorSurface (#FFFFFF) = 
+18.1:1. colorMuted (#7F8C8D) on white = 4.6:1. 
+Contrast Ratio — Large 
+Text 
+3:1 minimum 
+(WCAG AA) 
+All heading-size text exceeds this ratio. 
+Color Alone 
+Never use 
+color as the 
+only indicator 
+Status indicators always pair color with an icon AND text 
+label. 
+Font Scaling 
+Support up to 
+200% system 
+font scale 
+Use sp units for all text sizes. Test on large-text 
+accessibility setting. 
+Screen Reader 
+(TalkBack/VoiceOver) 
+Semantic 
+labels on all 
+interactive 
+elements 
+Assign contentDescription to all Image widgets, icon-only 
+buttons, and map pins. 
+SOS Accessibility 
+SOS must be 
+triggerable 
+with one hand 
+SOS FAB position: right thumb reach zone. Long-press 
+as alternative trigger. 
+Reduced Motion 
+Respect 
+system 
+reduce-
+motion setting 
+Check MediaQuery.platformBrightness equivalent for 
+animations — disable pulse/bounce if reduce-motion on. 
+ 
+ 
+
+--- PAGE 34 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+🛠️  10. Flutter Implementation Notes 
+ 
+These implementation notes translate design decisions into Flutter-specific guidance. Use these 
+when prompting AI to generate widget code. 
+ 
+Design Decision 
+Flutter Implementation 
+Key Package / Class 
+Design Tokens 
+Create AppColors, AppSizes, 
+AppTextStyles, AppRadii static const 
+classes in lib/core/constants/ 
+No package — pure Dart 
+const classes 
+Poppins Font 
+Add google_fonts package, use 
+GoogleFonts.poppins() in 
+ThemeData.textTheme 
+google_fonts ^6.2.1 
+Bottom Navigation 
+Use Material 3 NavigationBar widget with 
+NavigationDestination items 
+Material 3 built-in 
+Bottom Sheet 
+showModalBottomSheet with 
+isScrollControlled: true, shape: 
+RoundedRectangleBorder(topLeft/Right 
+radiusL), DraggableScrollableSheet 
+inside 
+Built-in + flutter_hooks 
+Member Avatar Pin 
+Build BitmapDescriptor using ui.Canvas + 
+ui.PictureRecorder to render avatar + ring 
++ label as custom bitmap 
+dart:ui + 
+google_maps_flutter 
+SOS Pulse Animation 
+AnimationController + ScaleTransition 
+wrapping a Container with circular border 
+flutter animation built-ins 
+Shimmer Loading 
+Use shimmer ^3.0.0 package — 
+Shimmer.fromColors wrapping 
+placeholder Container widgets 
+shimmer ^3.0.0 
+Offline Banner 
+AnimatedContainer sliding down from top, 
+triggered by connectivity_plus stream in a 
+global provider 
+connectivity_plus 
+Chat Bubbles 
+Custom widget — no package needed. 
+align right/left based on senderId == 
+currentUserId 
+Custom widget 
+Route Polylines 
+google_maps_flutter Polyline object with 
+points List<LatLng> decoded from 
+JSONB path array 
+google_maps_flutter 
+Invite Code Display 
+Text widget with monospace fontFamily: 
+'Courier New', letterSpacing: 4.0, fontSize 
+28sp 
+Built-in Text widget 
+Image Upload + Crop 
+image_picker to pick from gallery, then 
+optionally add image_cropper for circle 
+crop 
+image_picker + 
+image_cropper ^5.0.0 
+Map Preview in Cards 
+Static map image using Google Static 
+Maps API URL: 
+maps.googleapis.com/maps/api/staticmap 
+Cached with 
+cached_network_image 
+
+--- PAGE 35 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+Date Dividers in Chat 
+Group messages by date, insert system 
+message widget between groups 
+Custom logic + intl for 
+formatting 
+ 
+ 
+
+--- PAGE 36 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+✏️  11. How to Modify This Design (Change Guide) 
+ 
+This section is the most important part of this document for future iterations. Every common design 
+change maps to exactly which token, component, or screen spec to update. Never hardcode values 
+in widget files. 
+ 
+Color Changes 
+What You Want to Change 
+Where to Change It 
+Impact 
+Change primary brand color from 
+coral to any other color 
+Update colorPrimary token in 
+AppColors → ripples to all 
+buttons, FABs, active states, 
+badges, progress bars 
+High — affects ~40 
+components 
+Change app background from mint 
+to white 
+Update colorBackground token 
+in AppColors 
+Low — affects screen 
+backgrounds only 
+Make SOS button a different shade 
+of red 
+Update colorSosActive token 
+— separate from colorError to 
+avoid side effects 
+Very Low — SOS FAB and 
+SOS pin only 
+Add a new theme color 
+Add new token to AppColors, 
+document it in Section 2.1 of 
+this doc 
+No impact until used 
+Dark mode support 
+Create AppColorsDark class 
+mirroring AppColors with dark 
+equivalents, add ThemeMode 
+toggle 
+High — full theme system 
+change 
+ 
+Typography Changes 
+What You Want to Change 
+Where to Change It 
+Impact 
+Change font from Poppins to 
+another Google Font 
+Update all 
+GoogleFonts.poppins() 
+references in AppTextStyles 
+High — affects all text 
+Increase body text size for 
+accessibility 
+Update textBodyLarge size 
+token from 16sp to 18sp 
+Medium — affects reading 
+density on all screens 
+Change invite code font from 
+monospace to custom 
+Update fontFamily in INP-004 
+component spec + TextStyle in 
+invite_screen.dart 
+Very Low — invite screen 
+only 
+ 
+Screen Layout Changes 
+What You Want to Change 
+Where to Change It 
+Do NOT Do This 
+Move FABs from right side to left 
+side on map 
+Update horizontal alignment in 
+room_map_screen.dart FAB stack 
+Move only Chat 
+or Pin but leave 
+
+--- PAGE 37 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+SOS in different 
+location — 
+consistency 
+matters 
+Add a 4th stat card to Route History 
+Add new CRD-003 to 
+route_history_screen.dart, update 
+JSONB query to include new stat 
+Add a stat without 
+a backing data 
+source 
+Add new bottom nav tab (5th tab) 
+Update NAV-001 spec in this doc, 
+add NavigationDestination, update 
+GoRouter 
+Add 5+ tabs — 
+use a drawer or 
+tabbed sub-
+navigation instead 
+Add a greeting card to Group 
+Dashboard 
+Duplicate CRD-002 from Home 
+screen into 
+group_dashboard_screen.dart 
+Make it require an 
+API call that 
+blocks screen 
+load 
+Change onboarding to 4 slides 
+Add 4th slide to OnboardingScreen 
+slides list, update dot indicators from 
+3 to 4 
+Remove the Skip 
+button — it must 
+always be 
+available 
+ 
+Component Additions 
+New Component 
+Recommended Approach 
+Add to Section 
+Reactions on chat messages 
+Long-press message → emoji picker — 
+add new component CRD-008 'Chat 
+Bubble + Reactions' 
+Section 3.2 Input Fields 
+or new Section 3.9 
+Chat Components 
+Trek leaderboard card 
+New CRD-008 — rank + avatar + distance 
+stat — for future gamification 
+Section 3.3 Cards 
+Animated weather badge on 
+Home 
+Add new BDG-011 'Weather Chip' using 
+animated Lottie icon 
+Section 3.6 Status 
+Indicators 
+Voice note in chat 
+Add microphone FAB to chat input bar — 
+hold to record (Phase 2) 
+Section 3.2 with INP-
+005 'Voice Input' 
+Elevation profile chart 
+Add to SCR-19 Route History below map 
+— line chart using fl_chart package 
+Section 4 Screen 
+Specs SCR-19 
+ 
+ 
+
+--- PAGE 38 ---
+SyncUp — UI Design System Document  |  v1.0  |  Living Document — Modify Freely 
+20 Screens Documented  •  Design Tokens  •  Component Library  •  Screen-by-Screen Specs  •  Modification Guide 
+📋  12. Version Log 
+ 
+Track every design change here. Before modifying any token or screen spec, add a new row. This 
+keeps the design history auditable and allows safe rollback. 
+ 
+Version 
+Date 
+Changed By 
+What Changed 
+Why 
+Affected 
+Screens 
+v1.0 
+Launch 
+Initial design 
+Baseline — all 20 
+screens documented 
+from design screenshots 
+Initial release 
+All 
+v1.1 
+— 
+— 
+[Reserved for next 
+change] 
+— 
+— 
+v1.2 
+— 
+— 
+[Reserved for next 
+change] 
+— 
+— 
+ 
+How to Use This Version Log 
+• 
+Before changing a token: add a row with 'PLANNED' status, the token name, old value, new 
+value, and reason 
+• 
+After implementing: update status to 'SHIPPED', add date and affected screens 
+• 
+If reverting: add new row with 'REVERTED', reference the original v1.0 value 
+• 
+Minor tweaks (spacing +4dp): still log it — future developers will thank you 
+• 
+Breaking token changes (color renames): increment minor version (v1.x → v1.x+1) 
+• 
+Screen additions or removals: increment major version (v1.x → v2.0) 
+ 
+ 
+SyncUp UI Design System v1.0 — A Living Document. Modify with Confidence. 
+20 Screens  •  44 Components  •  16 Color Tokens  •  12 Type Tokens  •  Flutter/Material 3 Ready 
+

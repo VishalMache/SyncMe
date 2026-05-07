@@ -6,6 +6,7 @@ class AppRadii {
   static const double m = 12;
   static const double l = 16;
   static const double xl = 24;
+  static const double xxl = 32;
   static const double full = 999;
 
   // BorderRadius helpers
@@ -14,6 +15,7 @@ class AppRadii {
   static const BorderRadius borderM = BorderRadius.all(Radius.circular(m));
   static const BorderRadius borderL = BorderRadius.all(Radius.circular(l));
   static const BorderRadius borderXL = BorderRadius.all(Radius.circular(xl));
+  static const BorderRadius borderXXL = BorderRadius.all(Radius.circular(xxl));
   static const BorderRadius borderFull =
       BorderRadius.all(Radius.circular(full));
 

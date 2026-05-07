@@ -5,6 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/utils/image_picker_util.dart';
 import '../../../features/profile/bloc/profile_bloc.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/constants/app_sizes.dart';
+import '../../../core/widgets/app_inputs.dart';
+import '../../../core/widgets/app_buttons.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
@@ -57,7 +62,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.toString().replaceAll('Exception: ', '')),
-          backgroundColor: const Color(0xFFC0392B),
+          backgroundColor: AppColors.error,
         ),
       );
     }
@@ -94,25 +99,25 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(state.message),
-              backgroundColor: const Color(0xFFC0392B),
+              backgroundColor: AppColors.error,
             ),
           );
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFE0F2F1),
+        backgroundColor: AppColors.background,
         appBar: AppBar(
           title: const Text('Edit Profile'),
-          backgroundColor: const Color(0xFF2C3E50),
+          backgroundColor: AppColors.secondary,
           foregroundColor: Colors.white,
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSizes.spacingXL),
           child: Form(
             key: _formKey,
             child: Column(
               children: [
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSizes.spacingM),
 
                 // Avatar picker
                 BlocBuilder<ProfileBloc, ProfileState>(
@@ -129,7 +134,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                         children: [
                           CircleAvatar(
                             radius: 52,
-                            backgroundColor: const Color(0xFFFF8A65),
+                            backgroundColor: AppColors.primary,
                             backgroundImage: _pickedImage != null
                                 ? FileImage(_pickedImage!)
                                 : avatarUrl != null
@@ -160,7 +165,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(6),
                               decoration: const BoxDecoration(
-                                color: Color(0xFFFF8A65),
+                                color: AppColors.primary,
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
@@ -176,62 +181,48 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   },
                 ),
 
-                const SizedBox(height: 32),
+                const SizedBox(height: AppSizes.spacingXXL),
 
                 // Display name
-                TextFormField(
+                AppTextField(
+                  label: 'Display Name',
                   controller: _nameController,
                   maxLength: 50,
-                  decoration: const InputDecoration(
-                    labelText: 'Display Name',
-                    prefixIcon: Icon(Icons.person_outline_rounded),
-                    counterText: '',
-                  ),
+                  prefixIcon: const Icon(Icons.person_outline_rounded),
                   validator: Validators.validateDisplayName,
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSizes.spacingM),
 
                 // Phone
-                TextFormField(
+                AppTextField(
+                  label: 'Phone (optional)',
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone (optional)',
-                    prefixIcon: Icon(Icons.phone_outlined),
-                  ),
+                  prefixIcon: const Icon(Icons.phone_outlined),
                   validator: Validators.validatePhone,
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSizes.spacingM),
 
                 // Bio
-                TextFormField(
+                AppTextField(
+                  label: 'Bio',
                   controller: _bioController,
-                  decoration: const InputDecoration(labelText: 'Bio'),
                   validator: Validators.validateBio,
                   maxLength: Validators.maxBioLength,
                   maxLines: 3,
                 ),
 
-                const SizedBox(height: 32),
+                const SizedBox(height: AppSizes.spacingXXL),
 
                 // Save button
                 SizedBox(
                   width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _isSubmitting ? null : _submit,
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation(Colors.white),
-                            ),
-                          )
-                        : const Text('Save Changes'),
+                  child: AppButton.primary(
+                    label: 'Save Changes',
+                    isLoading: _isSubmitting,
+                    onPressed: _submit,
                   ),
                 ),
               ],

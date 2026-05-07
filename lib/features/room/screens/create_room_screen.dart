@@ -1,9 +1,15 @@
-// lib/features/room/screens/create_room_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../bloc/room_bloc.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/constants/app_sizes.dart';
+import '../../../core/constants/app_radii.dart';
+import '../../../core/widgets/app_inputs.dart';
+import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/app_cards.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   final String groupId;
@@ -52,118 +58,90 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(state.message),
-              backgroundColor: const Color(0xFFC0392B),
+              backgroundColor: AppColors.error,
             ),
           );
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFE0F2F1),
+        backgroundColor: AppColors.background,
         appBar: AppBar(
           title: const Text('Create Room'),
-          backgroundColor: const Color(0xFF2C3E50),
+          backgroundColor: AppColors.secondary,
           foregroundColor: Colors.white,
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSizes.spacingL),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF5D8AA8).withAlpha(20),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Row(
+                const SizedBox(height: AppSizes.spacingS),
+                AppCard(
+                  padding: const EdgeInsets.all(AppSizes.spacingM),
+                  child: Row(
                     children: [
-                      Icon(Icons.info_outline_rounded,
-                          color: Color(0xFF5D8AA8), size: 20),
-                      SizedBox(width: 12),
+                      const Icon(Icons.info_outline_rounded, color: AppColors.accent, size: AppSizes.iconSM),
+                      const SizedBox(width: AppSizes.spacingM),
                       Expanded(
                         child: Text(
                           'A Room is a live session where members share location in real-time.',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 13,
-                            color: Color(0xFF5D8AA8),
-                          ),
+                          style: AppTextStyles.bodyMedium.copyWith(color: AppColors.accent),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSizes.spacingXL),
                 // Room name
-                TextFormField(
+                AppTextField(
+                  label: 'Room Name',
                   controller: _nameController,
-                  decoration: const InputDecoration(labelText: 'Room Name'),
                   validator: Validators.validateRoomName,
                   maxLength: Validators.maxRoomNameLength,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSizes.spacingM),
                 // Description
-                TextFormField(
+                AppTextField(
+                  label: 'Description (optional)',
                   controller: _descriptionController,
-                  decoration: const InputDecoration(labelText: 'Description (optional)'),
                   validator: Validators.validateDescription,
                   maxLength: Validators.maxDescriptionLength,
                   maxLines: 3,
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: SwitchListTile(
-                    title: const Text(
-                      'Start Immediately',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF2C3E50),
+                const SizedBox(height: AppSizes.spacingS),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingM, vertical: AppSizes.spacingXS),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Start Immediately', style: AppTextStyles.labelLarge),
+                            Text(
+                              'Room goes live as soon as it is created',
+                              style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    subtitle: const Text(
-                      'Room goes live as soon as it is created',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 12,
-                        color: Color(0xFF7F8C8D),
+                      Switch(
+                        value: _startImmediately,
+                        activeColor: AppColors.primary,
+                        onChanged: (v) => setState(() => _startImmediately = v),
                       ),
-                    ),
-                    value: _startImmediately,
-                    activeThumbColor: const Color(0xFFFF8A65),
-                    onChanged: (v) => setState(() => _startImmediately = v),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: AppSizes.spacingXXL),
                 SizedBox(
                   width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _isSubmitting ? null : _submit,
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation(Colors.white),
-                            ),
-                          )
-                        : const Text(
-                            'Create Room',
-                            style: TextStyle(
-                              fontFamily: 'Poppins',
-                              fontWeight: FontWeight.w600,
-                              fontSize: 16,
-                            ),
-                          ),
+                  child: AppButton.primary(
+                    label: 'Create Room',
+                    isLoading: _isSubmitting,
+                    onPressed: _submit,
                   ),
                 ),
               ],

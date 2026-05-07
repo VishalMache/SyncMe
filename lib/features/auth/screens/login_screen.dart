@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../bloc/auth_bloc.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/constants/app_sizes.dart';
+import '../../../core/constants/app_radii.dart';
+import '../../../core/widgets/app_buttons.dart';
 
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
@@ -16,13 +21,13 @@ class LoginScreen extends StatelessWidget {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(state.message),
-              backgroundColor: const Color(0xFFC0392B),
+              backgroundColor: AppColors.error,
             ),
           );
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFE0F2F1),
+        backgroundColor: AppColors.background,
         body: SafeArea(
           child: Column(
             children: [
@@ -30,7 +35,7 @@ class LoginScreen extends StatelessWidget {
               Expanded(
                 child: Center(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingXL),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -39,49 +44,39 @@ class LoginScreen extends StatelessWidget {
                           width: 72,
                           height: 72,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF8A65),
-                            borderRadius: BorderRadius.circular(16),
+                            color: AppColors.primary,
+                            borderRadius: AppRadii.borderL,
                           ),
                           child: const Icon(
                             Icons.location_on_rounded,
                             color: Colors.white,
-                            size: 40,
+                            size: AppSizes.iconXL,
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        const Text(
+                        const SizedBox(height: AppSizes.spacingM),
+                        Text(
                           'SyncUp',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF2C3E50),
-                          ),
+                          style: AppTextStyles.displayLarge.copyWith(fontSize: 28),
                         ),
-                        const SizedBox(height: 8),
-                        const Text(
+                        const SizedBox(height: AppSizes.spacingXS),
+                        Text(
                           'Adventure together, safely.',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            color: Color(0xFF7F8C8D),
-                          ),
+                          style: AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted),
                         ),
                         const SizedBox(height: 48),
 
-                        // Hero illustration
+                        // Hero illustration placeholder
                         Container(
                           width: 200,
                           height: 200,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF8A65).withAlpha(25),
+                            color: AppColors.primary.withOpacity(0.1),
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
                             Icons.terrain_rounded,
                             size: 100,
-                            color: Color(0xFFFF8A65),
+                            color: AppColors.primary,
                           ),
                         ),
                       ],
@@ -94,13 +89,13 @@ class LoginScreen extends StatelessWidget {
               Container(
                 width: double.infinity,
                 decoration: const BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(24),
-                    topRight: Radius.circular(24),
+                    topLeft: Radius.circular(AppRadii.xxl),
+                    topRight: Radius.circular(AppRadii.xxl),
                   ),
                 ),
-                padding: const EdgeInsets.fromLTRB(24, 32, 24, 40),
+                padding: const EdgeInsets.fromLTRB(AppSizes.spacingXL, AppSizes.spacingXL, AppSizes.spacingXL, 40),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -109,33 +104,23 @@ class LoginScreen extends StatelessWidget {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFDDDDDD),
-                        borderRadius: BorderRadius.circular(999),
+                        color: AppColors.border,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: AppSizes.spacingXL),
 
-                    const Text(
+                    Text(
                       'Welcome to SyncUp',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF2C3E50),
-                      ),
+                      style: AppTextStyles.headlineMedium,
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
+                    const SizedBox(height: AppSizes.spacingXS),
+                    Text(
                       'Sign in to keep your group safe\nduring your next trek.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 14,
-                        color: Color(0xFF7F8C8D),
-                        height: 1.5,
-                      ),
+                      style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted, height: 1.5),
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: AppSizes.spacingXXL),
 
                     // Google sign-in button
                     BlocBuilder<AuthBloc, AuthState>(
@@ -144,69 +129,28 @@ class LoginScreen extends StatelessWidget {
 
                         return SizedBox(
                           width: double.infinity,
-                          height: 52,
-                          child: OutlinedButton(
-                            onPressed: isLoading
-                                ? null
-                                : () => context
-                                    .read<AuthBloc>()
-                                    .add(const GoogleSignInRequested()),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF2C3E50),
-                              side: const BorderSide(
-                                color: Color(0xFFDDDDDD),
-                                width: 1.5,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                            child: isLoading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation(
-                                        Color(0xFFFF8A65),
-                                      ),
-                                    ),
-                                  )
-                                : Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.login,
-                                        size: 20,
-                                        color: const Color(0xFF2C3E50),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      const Text(
-                                        'Sign in with Google',
-                                        style: TextStyle(
-                                          fontFamily: 'Poppins',
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                          child: AppButton.secondary(
+                            label: 'Sign in with Google',
+                            icon: Icons.login_rounded,
+                            isLoading: isLoading,
+                            onPressed: () => context
+                                .read<AuthBloc>()
+                                .add(const GoogleSignInRequested()),
                           ),
                         );
                       },
                     ),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: AppSizes.spacingXL),
 
                     // Legal
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _LegalLink(text: 'Terms of Service', onTap: () {}),
-                        const Text(
+                        Text(
                           ' · ',
-                          style: TextStyle(color: Color(0xFF7F8C8D)),
+                          style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted),
                         ),
                         _LegalLink(text: 'Privacy Policy', onTap: () {}),
                       ],
@@ -234,10 +178,8 @@ class _LegalLink extends StatelessWidget {
       onTap: onTap,
       child: Text(
         text,
-        style: const TextStyle(
-          fontFamily: 'Poppins',
-          fontSize: 12,
-          color: Color(0xFF5D8AA8),
+        style: AppTextStyles.bodySmall.copyWith(
+          color: AppColors.accent,
           decoration: TextDecoration.underline,
         ),
       ),

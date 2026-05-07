@@ -205,18 +205,43 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         final event = data.event;
         debugPrint('📡 AUTH_SUB: Received change event → $event');
 
-        if (event == AuthChangeEvent.signedIn) {
-          add(_AuthStateChanged(data.session));
-        } else if (event == AuthChangeEvent.signedOut) {
-          add(_AuthStateChanged(null));
-        } else if (event == AuthChangeEvent.tokenRefreshed) {
-          // Only update if not already authenticated (avoiding double-poll)
-          if (state is! AuthAuthenticated) {
+        switch (event) {
+          case AuthChangeEvent.signedIn:
             add(_AuthStateChanged(data.session));
-          }
-        } else if (event == AuthChangeEvent.userUpdated) {
-          // Handle profile updates (display name, etc.)
-          add(_AuthStateChanged(data.session));
+            break;
+
+          case AuthChangeEvent.signedOut:
+            add(_AuthStateChanged(null));
+            break;
+
+          case AuthChangeEvent.tokenRefreshed:
+            // Always process token refresh to ensure session stays valid.
+            // If the refresh itself failed (session is null), force sign-out.
+            if (data.session == null) {
+              debugPrint('⚠️ AUTH: token refresh yielded null session — forcing sign-out');
+              add(const _AuthStateChanged(null));
+            } else {
+              debugPrint('🔄 AUTH: token refreshed — updating session');
+              add(_AuthStateChanged(data.session));
+            }
+            break;
+
+          case AuthChangeEvent.userUpdated:
+            // Handle profile updates (display name, avatar, etc.)
+            add(_AuthStateChanged(data.session));
+            break;
+
+          default:
+            debugPrint('ℹ️ AUTH_SUB: unhandled event → $event');
+            break;
+        }
+      },
+      onError: (error) {
+        debugPrint('❌ AUTH_SUB: stream error → $error');
+        // On stream error, check if session is still valid
+        final currentSession = Supabase.instance.client.auth.currentSession;
+        if (currentSession == null || currentSession.isExpired) {
+          add(const _AuthStateChanged(null));
         }
       },
     );

@@ -35,9 +35,11 @@ class AppSizes {
   static const double roomHistoryThumbnail = 72;
 
   // Icons
+  static const double iconXS = 16;
   static const double iconSM = 20;
   static const double iconMD = 24;
   static const double iconLG = 48;
+  static const double iconXL = 64;
 
   // Buttons
   static const double buttonHeight = 52;

@@ -5,6 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/utils/image_picker_util.dart';
 import '../bloc/group_bloc.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/constants/app_sizes.dart';
+import '../../../core/widgets/app_inputs.dart';
+import '../../../core/widgets/app_buttons.dart';
 
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
@@ -36,7 +41,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.toString().replaceAll('Exception: ', '')),
-          backgroundColor: const Color(0xFFC0392B),
+          backgroundColor: AppColors.error,
         ),
       );
     }
@@ -69,25 +74,25 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(state.message),
-              backgroundColor: const Color(0xFFC0392B),
+              backgroundColor: AppColors.error,
             ),
           );
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFE0F2F1),
+        backgroundColor: AppColors.background,
         appBar: AppBar(
           title: const Text('Create Group'),
-          backgroundColor: const Color(0xFF2C3E50),
+          backgroundColor: AppColors.secondary,
           foregroundColor: Colors.white,
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSizes.spacingXL),
           child: Form(
             key: _formKey,
             child: Column(
               children: [
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSizes.spacingM),
 
                 // Avatar picker
                 GestureDetector(
@@ -96,7 +101,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                     children: [
                       CircleAvatar(
                         radius: 52,
-                        backgroundColor: const Color(0xFFFF8A65),
+                        backgroundColor: AppColors.primary,
                         backgroundImage: _avatarFile != null
                             ? FileImage(_avatarFile!)
                             : null,
@@ -114,7 +119,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(6),
                           decoration: const BoxDecoration(
-                            color: Color(0xFFFF8A65),
+                            color: AppColors.primary,
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
@@ -128,55 +133,41 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 8),
-                const Text(
+                const SizedBox(height: AppSizes.spacingS),
+                Text(
                   'Group Photo (optional)',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 12,
-                    color: Color(0xFF7F8C8D),
-                  ),
+                  style: AppTextStyles.labelMedium.copyWith(color: AppColors.onSurfaceMuted),
                 ),
 
-                const SizedBox(height: 32),
+                const SizedBox(height: AppSizes.spacingXXL),
 
                 // Group name
-                TextFormField(
+                AppTextField(
+                  label: 'Group Name',
                   controller: _nameController,
-                  decoration: const InputDecoration(labelText: 'Group Name'),
                   validator: Validators.validateGroupName,
                   maxLength: Validators.maxGroupNameLength,
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSizes.spacingM),
 
                 // Description
-                TextFormField(
+                AppTextField(
+                  label: 'Description (optional)',
                   controller: _descriptionController,
-                  decoration: const InputDecoration(labelText: 'Description (optional)'),
                   validator: Validators.validateDescription,
                   maxLength: Validators.maxDescriptionLength,
                   maxLines: 3,
                 ),
 
-                const SizedBox(height: 32),
+                const SizedBox(height: AppSizes.spacingXXL),
 
                 SizedBox(
                   width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _isSubmitting ? null : _submit,
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor:
-                                  AlwaysStoppedAnimation(Colors.white),
-                            ),
-                          )
-                        : const Text('Create Group'),
+                  child: AppButton.primary(
+                    label: 'Create Group',
+                    isLoading: _isSubmitting,
+                    onPressed: _submit,
                   ),
                 ),
               ],

@@ -16,6 +16,7 @@ import '../../features/room/screens/room_map_screen.dart';
 import '../../features/room/screens/room_history_screen.dart';
 import '../../features/chat/screens/chat_screen.dart';
 import '../../features/profile/screens/profile_screen.dart';
+import '../../features/settings/screens/settings_screen.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
 import '../services/hive_service.dart';
 import '../../features/profile/bloc/profile_bloc.dart';
@@ -190,14 +191,21 @@ class AppRouter {
 
         // ── Profile ──────────────────────────────────────────────────────
         GoRoute(
-  path: '/profile',
-  name: 'profile',
-  builder: (context, state) {
-    // Trigger load every time profile screen is opened
-    context.read<ProfileBloc>().add(const ProfileLoadRequested());
-    return const ProfileScreen();
-  },
-),
+          path: '/profile',
+          name: 'profile',
+          builder: (context, state) {
+            // Trigger load every time profile screen is opened
+            context.read<ProfileBloc>().add(const ProfileLoadRequested());
+            return const ProfileScreen();
+          },
+        ),
+
+        // ── Settings ─────────────────────────────────────────────────────
+        GoRoute(
+          path: '/settings',
+          name: 'settings',
+          builder: (context, state) => const SettingsScreen(),
+        ),
         // ── Deep links ───────────────────────────────────────────────────
         GoRoute(
           path: '/join/group/:token',

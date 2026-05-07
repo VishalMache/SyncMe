@@ -4,6 +4,12 @@ import 'package:go_router/go_router.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../bloc/profile_bloc.dart';
 import '../../../core/services/hive_service.dart';
+import '../../../core/widgets/shimmer_loading.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/constants/app_sizes.dart';
+import '../../../core/widgets/app_cards.dart';
+import '../../../core/widgets/app_buttons.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -19,25 +25,37 @@ class ProfileScreen extends StatelessWidget {
       child: BlocBuilder<ProfileBloc, ProfileState>(
         builder: (context, state) {
           return Scaffold(
-            backgroundColor: const Color(0xFFE0F2F1),
+            backgroundColor: AppColors.background,
             appBar: AppBar(
               title: const Text('Profile'),
-              backgroundColor: const Color(0xFF2C3E50),
+              backgroundColor: AppColors.secondary,
               foregroundColor: Colors.white,
               actions: [
                 IconButton(
-                  icon: const Icon(Icons.edit_rounded),
-                  onPressed: () => context.push('/profile-setup'),
+                  icon: const Icon(Icons.settings_rounded),
+                  tooltip: 'Settings',
+                  onPressed: () => context.push('/settings'),
                 ),
               ],
             ),
-            body: state is ProfileLoaded
-                ? _ProfileBody(state: state)
-                : const Center(child: CircularProgressIndicator()),
+            body: _buildBody(context, state),
           );
         },
       ),
     );
+  }
+
+  Widget _buildBody(BuildContext context, ProfileState state) {
+    if (state is ProfileLoaded) {
+      return _ProfileBody(state: state);
+    }
+    if (state is ProfileError) {
+      return ErrorStateWidget(
+        message: state.message,
+        onRetry: () => context.read<ProfileBloc>().add(const ProfileLoadRequested()),
+      );
+    }
+    return ShimmerLoading.profile();
   }
 }
 
@@ -50,105 +68,78 @@ class _ProfileBody extends StatelessWidget {
     final user = state.user;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(AppSizes.spacingL),
       child: Column(
         children: [
-          const SizedBox(height: 16),
-
-          // Avatar
-          CircleAvatar(
-            radius: 52,
-            backgroundColor: const Color(0xFFFF8A65),
-            backgroundImage: user.avatarUrl != null
-                ? NetworkImage(user.avatarUrl!)
-                : null,
-            child: user.avatarUrl == null
-                ? Text(
-                    (user.displayName.trim().isNotEmpty)
-                        ? user.displayName.trim()[0].toUpperCase()
-                        : 'U',
-                    style: const TextStyle(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  )
-                : null,
-          ),
-
-          const SizedBox(height: 16),
-
-          Text(
-            user.displayName,
-            style: const TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF2C3E50),
+          // CRD-002: Header Card
+          AppHeroCard(
+            title: user.displayName,
+            subtitle: user.bio ?? 'Explorer',
+            trailing: CircleAvatar(
+              radius: AppSizes.avatarMD,
+              backgroundColor: Colors.white,
+              backgroundImage: user.avatarUrl != null ? NetworkImage(user.avatarUrl!) : null,
+              child: user.avatarUrl == null
+                  ? Text(
+                      (user.displayName.trim().isNotEmpty)
+                          ? user.displayName.trim()[0].toUpperCase()
+                          : 'U',
+                      style: AppTextStyles.headlineMedium.copyWith(color: AppColors.primary),
+                    )
+                  : null,
             ),
+            chips: [
+              SizedBox(
+                height: 36,
+                child: OutlinedButton(
+                  onPressed: () => context.push('/profile-setup'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white),
+                  ),
+                  child: const Text('Edit Profile'),
+                ),
+              ),
+            ],
           ),
 
-          Text(
-            user.email,
-            style: const TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 14,
-              color: Color(0xFF7F8C8D),
-            ),
-          ),
-
-          const SizedBox(height: 32),
+          const SizedBox(height: AppSizes.spacingXL),
 
           // Info card
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
+          AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _InfoRow(
+                  icon: Icons.email_rounded,
+                  label: 'Email',
+                  value: user.email,
+                ),
+                const Divider(height: AppSizes.spacingXL),
                 _InfoRow(
                   icon: Icons.phone_rounded,
                   label: 'Phone',
                   value: user.phone ?? 'Not set',
                 ),
-                const Divider(height: 24),
-                _InfoRow(
-                  icon: Icons.info_outline_rounded,
-                  label: 'Bio',
-                  value: user.bio ?? 'Not set',
-                ),
               ],
             ),
           ),
 
-          const SizedBox(height: 32),
+          const SizedBox(height: AppSizes.spacingSection),
 
-          // Sign out button
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: OutlinedButton.icon(
-              onPressed: () => _signOut(context),
-              icon: const Icon(Icons.logout_rounded, color: Color(0xFFC0392B)),
-              label: const Text(
-                'Sign Out',
-                style: TextStyle(
-                  fontFamily: 'Poppins',
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFFC0392B),
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Color(0xFFC0392B)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
+          Text(
+            'DANGER ZONE',
+            style: AppTextStyles.labelMedium.copyWith(
+              color: AppColors.error,
+              letterSpacing: 1.2,
             ),
+          ),
+          const SizedBox(height: AppSizes.spacingM),
+
+          AppButton.danger(
+            label: 'Sign Out',
+            icon: Icons.logout_rounded,
+            onPressed: () => _signOut(context),
           ),
         ],
       ),
@@ -159,14 +150,8 @@ class _ProfileBody extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text(
-          'Sign Out',
-          style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600),
-        ),
-        content: const Text(
-          'Are you sure you want to sign out?',
-          style: TextStyle(fontFamily: 'Poppins'),
-        ),
+        title: Text('Sign Out', style: AppTextStyles.headlineMedium),
+        content: Text('Are you sure you want to sign out?', style: AppTextStyles.bodyMedium),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -174,10 +159,7 @@ class _ProfileBody extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              'Sign Out',
-              style: TextStyle(color: Color(0xFFC0392B)),
-            ),
+            child: const Text('Sign Out', style: TextStyle(color: AppColors.error)),
           ),
         ],
       ),
@@ -210,28 +192,19 @@ class _InfoRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: const Color(0xFFFF8A65)),
-        const SizedBox(width: 12),
+        Icon(icon, size: AppSizes.iconSM, color: AppColors.primary),
+        const SizedBox(width: AppSizes.spacingS),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 label,
-                style: const TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 12,
-                  color: Color(0xFF7F8C8D),
-                ),
+                style: AppTextStyles.labelMedium.copyWith(color: AppColors.onSurfaceMuted),
               ),
               Text(
                 value,
-                style: const TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF2C3E50),
-                ),
+                style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w500),
               ),
             ],
           ),

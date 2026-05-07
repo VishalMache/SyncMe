@@ -55,12 +55,23 @@
                       android:path="/" />
             </intent-filter>
 
-            <!-- Deep links: group invite + room join (URI scheme, no domain needed) -->
-            <intent-filter>
+            <!-- Deep links: group invite + room join (custom URI scheme) -->
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="com.syncup.app" android:host="join"/>
+            </intent-filter>
+
+            <!-- App Links: https://syncup.app/join/group/{token} and /join/room/{token} -->
+            <!-- Requires /.well-known/assetlinks.json hosted on syncup.app -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"
+                      android:host="syncup.app"
+                      android:pathPrefix="/join/"/>
             </intent-filter>
 
         </activity>
@@ -76,7 +87,7 @@
 
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyDmk4yPve4vAqfn-v_jt9eXI59haumUN0s"/>
+            android:value="${MAPS_API_KEY}"/>
 
     </application>
 

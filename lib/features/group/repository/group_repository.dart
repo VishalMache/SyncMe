@@ -104,19 +104,37 @@ class GroupRepository {
   }
 
   Future<List<MemberModel>> getGroupMembers(String groupId) async {
-    final response = await _client
-        .from('group_members')
-        .select('*, users(display_name, avatar_url, phone)')
-        .eq('group_id', groupId);
-    return response.map<MemberModel>((row) {
-      final userData = row['users'] as Map<String, dynamic>? ?? {};
-      return MemberModel.fromJson({
-        ...row,
-        'display_name': userData['display_name'],
-        'avatar_url': userData['avatar_url'],
-        'phone': userData['phone'],
-      });
-    }).toList();
+    try {
+      final response = await _client
+          .from('group_members')
+          .select('*, users!inner(display_name, avatar_url, phone)')
+          .eq('group_id', groupId);
+
+      debugPrint('✅ GROUP: fetched ${response.length} members for $groupId');
+
+      return response.map<MemberModel>((row) {
+        final dynamic userDataRaw = row['users'];
+        Map<String, dynamic> userData = {};
+
+        if (userDataRaw is Map) {
+          userData = Map<String, dynamic>.from(userDataRaw);
+        } else if (userDataRaw is List && userDataRaw.isNotEmpty) {
+          userData = Map<String, dynamic>.from(userDataRaw.first as Map);
+        }
+
+        // Merge user details into the member model
+        final displayName = userData['display_name'] as String?;
+        return MemberModel.fromJson({
+          ...row,
+          'display_name': (displayName == null || displayName.isEmpty) ? 'SyncUp User' : displayName,
+          'avatar_url': userData['avatar_url'],
+          'phone': userData['phone'],
+        });
+      }).toList();
+    } catch (e) {
+      debugPrint('❌ GROUP: getGroupMembers failed → $e');
+      rethrow;
+    }
   }
 
   Future<void> removeMember({

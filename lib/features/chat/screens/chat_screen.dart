@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import '../bloc/chat_bloc.dart';
 import '../model/chat_message_model.dart';
+import '../../../core/widgets/shimmer_loading.dart';
 
 class ChatScreen extends StatefulWidget {
   final String roomId;
@@ -68,19 +69,15 @@ class _ChatScreenState extends State<ChatScreen> {
             child: BlocBuilder<ChatBloc, ChatState>(
               builder: (context, state) {
                 if (state is ChatInitial) {
-                  return const Center(child: CircularProgressIndicator());
+                  return ShimmerLoading.chat();
                 }
                 
                 if (state is ChatActive) {
                   if (state.messages.isEmpty) {
-                    return const Center(
-                      child: Text(
-                        'No messages yet. Start the conversation!',
-                        style: TextStyle(
-                          fontFamily: 'Poppins',
-                          color: Color(0xFF7F8C8D),
-                        ),
-                      ),
+                    return const EmptyStateWidget(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      title: 'No messages yet',
+                      subtitle: 'Send the first message to your group!',
                     );
                   }
                   

@@ -140,4 +140,41 @@ class Validators {
     }
     return null;
   }
+
+  // Chat message validator
+  static const int maxChatMessageLength = 2000;
+
+  static String? validateChatMessage(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Message cannot be empty';
+    }
+    if (value.length > maxChatMessageLength) {
+      return 'Message must be $maxChatMessageLength characters or less';
+    }
+    return null;
+  }
+
+  // ── Input sanitization ──────────────────────────────────────────────────
+  // Strips potentially dangerous content from user inputs.
+  // Used as a second layer of defense beyond server-side RLS.
+
+  /// Removes HTML/script tags and trims whitespace.
+  static String sanitize(String input) {
+    // Strip HTML tags
+    String sanitized = input.replaceAll(RegExp(r'<[^>]*>'), '');
+    // Remove null bytes
+    sanitized = sanitized.replaceAll('\x00', '');
+    return sanitized.trim();
+  }
+
+  /// Returns true if the input contains suspicious patterns.
+  static bool containsSuspiciousContent(String input) {
+    final patterns = [
+      RegExp(r'<script', caseSensitive: false),
+      RegExp(r'javascript:', caseSensitive: false),
+      RegExp(r'on\w+\s*=', caseSensitive: false), // onclick=, onerror=, etc.
+      RegExp(r'data:text/html', caseSensitive: false),
+    ];
+    return patterns.any((p) => p.hasMatch(input));
+  }
 }
