@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../auth/bloc/auth_bloc.dart';
+import '../../profile/bloc/profile_bloc.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/hive_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -45,153 +47,282 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(
-          title: const Text('Settings'),
-          backgroundColor: AppColors.secondary,
-          foregroundColor: AppColors.surface,
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            // ── Permissions section ─────────────────────────────────────────
-            _SectionHeader(title: 'PERMISSIONS'),
-            const SizedBox(height: 8),
-            _SettingsCard(
-              children: [
-                _PermissionTile(
-                  icon: Icons.location_on_rounded,
-                  title: 'Location',
-                  subtitle: _locationGranted ? 'Granted' : 'Not granted',
-                  isGranted: _locationGranted,
-                  onTap: () async {
-                    if (!_locationGranted) {
-                      final status = await Permission.location.request();
-                      setState(() => _locationGranted = status.isGranted);
-                      if (!status.isGranted && mounted) {
-                        _showPermissionDialog(context, 'Location');
-                      }
-                    } else {
-                      openAppSettings();
-                    }
-                  },
-                ),
-                const Divider(height: 1),
-                _PermissionTile(
-                  icon: Icons.notifications_rounded,
-                  title: 'Notifications',
-                  subtitle: _notificationGranted ? 'Granted' : 'Not granted',
-                  isGranted: _notificationGranted,
-                  onTap: () async {
-                    if (!_notificationGranted) {
-                      final status = await Permission.notification.request();
-                      setState(() => _notificationGranted = status.isGranted);
-                      if (!status.isGranted && mounted) {
-                        _showPermissionDialog(context, 'Notifications');
-                      }
-                    } else {
-                      openAppSettings();
-                    }
-                  },
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-
-            // ── Account section ─────────────────────────────────────────────
-            _SectionHeader(title: 'ACCOUNT'),
-            const SizedBox(height: 8),
-            _SettingsCard(
-              children: [
-                _SettingsTile(
-                  icon: Icons.person_rounded,
-                  title: 'Edit Profile',
-                  subtitle: 'Change name, phone, or bio',
-                  onTap: () => context.push('/profile-setup'),
-                ),
-                const Divider(height: 1),
-                _SettingsTile(
-                  icon: Icons.delete_outline_rounded,
-                  title: 'Clear Local Cache',
-                  subtitle: 'Remove offline data (chat queue, location cache)',
-                  iconColor: AppColors.warning,
-                  onTap: () => _confirmClearCache(context),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-
-            // ── About section ───────────────────────────────────────────────
-            _SectionHeader(title: 'ABOUT'),
-            const SizedBox(height: 8),
-            _SettingsCard(
-              children: [
-                _SettingsTile(
-                  icon: Icons.privacy_tip_outlined,
-                  title: 'Privacy Policy',
-                  onTap: () => _launchUrl('https://syncup.app/privacy'),
-                ),
-                const Divider(height: 1),
-                _SettingsTile(
-                  icon: Icons.description_outlined,
-                  title: 'Terms of Service',
-                  onTap: () => _launchUrl('https://syncup.app/terms'),
-                ),
-                const Divider(height: 1),
-                _SettingsTile(
-                  icon: Icons.info_outline_rounded,
-                  title: 'App Version',
-                  subtitle: '1.0.0',
-                  trailing: const SizedBox.shrink(),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 32),
-
-            // ── Sign out ────────────────────────────────────────────────────
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: OutlinedButton.icon(
-                onPressed: () => _signOut(context),
-                icon: const Icon(Icons.logout_rounded, color: AppColors.error),
-                label: const Text(
-                  'Sign Out',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.error,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.error),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
+        backgroundColor: const Color(0xFFF8F9FA), // Clean, modern light gray
+        body: CustomScrollView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          slivers: [
+            // ── Modern Sliver App Bar ──
+            SliverAppBar(
+              expandedHeight: 100,
+              pinned: true,
+              backgroundColor: const Color(0xFFF8F9FA),
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              flexibleSpace: FlexibleSpaceBar(
+                titlePadding: const EdgeInsets.only(left: 20, bottom: 16),
+                title: Text(
+                  'Settings',
+                  style: AppTextStyles.headlineMedium.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.secondary,
                   ),
                 ),
               ),
             ),
+            
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  // ── Profile Header ──
+                  _buildProfileHeader(context),
+                  const SizedBox(height: 32),
+                  
+                  // ── Permissions ──
+                  const _SectionHeader(title: 'DEVICE PERMISSIONS'),
+                  const SizedBox(height: 12),
+                  _SettingsCard(
+                    children: [
+                      _PermissionTile(
+                        icon: Icons.location_on_rounded,
+                        title: 'Location Services',
+                        subtitle: 'Required for trek tracking',
+                        isGranted: _locationGranted,
+                        onTap: () async {
+                          if (!_locationGranted) {
+                            final status = await Permission.location.request();
+                            setState(() => _locationGranted = status.isGranted);
+                            if (!status.isGranted && mounted) {
+                              _showPermissionDialog(context, 'Location');
+                            }
+                          } else {
+                            openAppSettings();
+                          }
+                        },
+                      ),
+                      const _Divider(),
+                      _PermissionTile(
+                        icon: Icons.notifications_rounded,
+                        title: 'Push Notifications',
+                        subtitle: 'Alerts & group invites',
+                        isGranted: _notificationGranted,
+                        onTap: () async {
+                          if (!_notificationGranted) {
+                            final status = await Permission.notification.request();
+                            setState(() => _notificationGranted = status.isGranted);
+                            if (!status.isGranted && mounted) {
+                              _showPermissionDialog(context, 'Notifications');
+                            }
+                          } else {
+                            openAppSettings();
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  
+                  const SizedBox(height: 28),
+                  
+                  // ── Data & Storage ──
+                  const _SectionHeader(title: 'DATA & STORAGE'),
+                  const SizedBox(height: 12),
+                  _SettingsCard(
+                    children: [
+                      _SettingsTile(
+                        icon: Icons.delete_outline_rounded,
+                        title: 'Clear Local Cache',
+                        subtitle: 'Free up space (offline chats, map tiles)',
+                        iconBackgroundColor: AppColors.warning.withOpacity(0.15),
+                        iconColor: AppColors.warning,
+                        onTap: () => _confirmClearCache(context),
+                      ),
+                    ],
+                  ),
 
-            const SizedBox(height: 16),
+                  const SizedBox(height: 28),
 
-            // ── Footer ──────────────────────────────────────────────────────
-            const Center(
-              child: Text(
-                'Made with ❤️ for trekkers',
-                style: TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 12,
-                  color: AppColors.onSurfaceMuted,
-                ),
+                  // ── Support & About ──
+                  const _SectionHeader(title: 'SUPPORT & LEGAL'),
+                  const SizedBox(height: 12),
+                  _SettingsCard(
+                    children: [
+                      _SettingsTile(
+                        icon: Icons.privacy_tip_rounded,
+                        title: 'Privacy Policy',
+                        onTap: () => _launchUrl('https://syncup.app/privacy'),
+                      ),
+                      const _Divider(),
+                      _SettingsTile(
+                        icon: Icons.description_rounded,
+                        title: 'Terms of Service',
+                        onTap: () => _launchUrl('https://syncup.app/terms'),
+                      ),
+                      const _Divider(),
+                      const _SettingsTile(
+                        icon: Icons.info_outline_rounded,
+                        title: 'App Version',
+                        subtitle: 'TrekSync v1.2.0',
+                        showArrow: false,
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 40),
+
+                  // ── Sign Out Button ──
+                  GestureDetector(
+                    onTap: () => _signOut(context),
+                    child: Container(
+                      width: double.infinity,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.error.withOpacity(0.3), width: 1.5),
+                        boxShadow: [
+                          BoxShadow(color: AppColors.error.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4)),
+                        ],
+                      ),
+                      child: Center(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.logout_rounded, color: AppColors.error, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Sign Out',
+                              style: AppTextStyles.labelLarge.copyWith(
+                                color: AppColors.error,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 32),
+                  
+                  // ── Footer ──
+                  Center(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.landscape_rounded, color: AppColors.primary, size: 16),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Powered by SyncUp',
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.onSurfaceMuted.withOpacity(0.6),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ]),
               ),
             ),
-            const SizedBox(height: 32),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildProfileHeader(BuildContext context) {
+    return BlocBuilder<ProfileBloc, ProfileState>(
+      builder: (context, state) {
+        String name = 'Explorer';
+        String phone = '';
+        String? avatarUrl;
+
+        if (state is ProfileLoaded) {
+          name = state.user.displayName ?? 'Explorer';
+          phone = state.user.phone ?? 'Add your phone number';
+          avatarUrl = state.user.avatarUrl;
+        }
+
+        return GestureDetector(
+          onTap: () => context.push('/profile-setup'),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 15, offset: const Offset(0, 8)),
+              ],
+            ),
+            child: Row(
+              children: [
+                // Avatar
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                    image: avatarUrl != null
+                        ? DecorationImage(image: NetworkImage(avatarUrl), fit: BoxFit.cover)
+                        : null,
+                    color: Colors.white.withOpacity(0.2),
+                  ),
+                  child: avatarUrl == null
+                      ? const Icon(Icons.person_rounded, color: Colors.white, size: 32)
+                      : null,
+                ),
+                const SizedBox(width: 16),
+                // Info
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: AppTextStyles.headlineSmall.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        phone,
+                        style: AppTextStyles.bodyMedium.copyWith(color: Colors.white.withOpacity(0.8)),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          'PRO TREKKER',
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.0,
+                            fontSize: 10,
+                          ),
+                        ),
+                      )
+                    ],
+                  ),
+                ),
+                const Icon(Icons.edit_rounded, color: Colors.white, size: 20),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -216,7 +347,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Navigator.pop(context);
               openAppSettings();
             },
-            child: const Text('Open Settings'),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('Open Settings', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -306,14 +438,17 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontFamily: 'Poppins',
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: AppColors.onSurfaceMuted,
-        letterSpacing: 1.2,
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontFamily: 'Poppins',
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppColors.onSurfaceMuted,
+          letterSpacing: 1.2,
+        ),
       ),
     );
   }
@@ -328,11 +463,28 @@ class _SettingsCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.black.withOpacity(0.04), width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: children),
     );
+  }
+}
+
+class _Divider extends StatelessWidget {
+  const _Divider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Divider(height: 1, indent: 64, endIndent: 16, color: Colors.black.withOpacity(0.04));
   }
 }
 
@@ -342,46 +494,63 @@ class _SettingsTile extends StatelessWidget {
   final String? subtitle;
   final VoidCallback? onTap;
   final Color iconColor;
-  final Widget? trailing;
+  final Color? iconBackgroundColor;
+  final bool showArrow;
 
   const _SettingsTile({
     required this.icon,
     required this.title,
     this.subtitle,
     this.onTap,
-    this.iconColor = AppColors.accent,
-    this.trailing,
+    this.iconColor = AppColors.primary,
+    this.iconBackgroundColor,
+    this.showArrow = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: iconColor.withAlpha(20),
-          borderRadius: BorderRadius.circular(10),
+    final bgColor = iconBackgroundColor ?? iconColor.withOpacity(0.1);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: bgColor,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: iconColor, size: 22),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(fontFamily: 'Poppins', fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.secondary),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(fontFamily: 'Poppins', fontSize: 12, color: AppColors.onSurfaceMuted),
+                      ),
+                    ]
+                  ],
+                ),
+              ),
+              if (showArrow)
+                const Icon(Icons.chevron_right_rounded, color: AppColors.onSurfaceMuted, size: 20),
+            ],
+          ),
         ),
-        child: Icon(icon, color: iconColor, size: 22),
       ),
-      title: Text(title,
-          style: const TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.secondary,
-          )),
-      subtitle: subtitle != null
-          ? Text(subtitle!,
-              style: const TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 12,
-                color: AppColors.onSurfaceMuted,
-              ))
-          : null,
-      trailing: trailing ?? const Icon(Icons.chevron_right_rounded, color: AppColors.onSurfaceMuted),
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     );
   }
 }
@@ -403,47 +572,66 @@ class _PermissionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: (isGranted ? AppColors.success : AppColors.warning).withAlpha(20),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon,
-            color: isGranted ? AppColors.success : AppColors.warning, size: 22),
-      ),
-      title: Text(title,
-          style: const TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.secondary,
-          )),
-      subtitle: Text(subtitle,
-          style: TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 12,
-            color: isGranted ? AppColors.success : AppColors.warning,
-          )),
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: (isGranted ? AppColors.success : AppColors.warning).withAlpha(20),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          isGranted ? 'ON' : 'OFF',
-          style: TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: isGranted ? AppColors.success : AppColors.warning,
+    final activeColor = AppColors.success;
+    final inactiveColor = AppColors.onSurfaceMuted.withOpacity(0.4);
+    
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: (isGranted ? activeColor : inactiveColor).withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: isGranted ? activeColor : AppColors.onSurfaceMuted, size: 22),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(fontFamily: 'Poppins', fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.secondary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontFamily: 'Poppins', fontSize: 12, color: AppColors.onSurfaceMuted),
+                    ),
+                  ],
+                ),
+              ),
+              // Modern Toggle Pill
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isGranted ? activeColor : inactiveColor.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: isGranted ? [
+                    BoxShadow(color: activeColor.withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 2))
+                  ] : [],
+                ),
+                child: Text(
+                  isGranted ? 'ON' : 'OFF',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isGranted ? Colors.white : AppColors.onSurfaceMuted,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
-      onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     );
   }
 }
