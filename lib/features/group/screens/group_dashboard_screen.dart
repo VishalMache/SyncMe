@@ -1,5 +1,6 @@
 // lib/features/group/screens/group_dashboard_screen.dart
 import 'dart:ui';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,6 +17,7 @@ import '../../../core/constants/app_sizes.dart';
 import '../../../core/constants/app_radii.dart';
 import '../../../core/widgets/app_buttons.dart';
 import '../../../core/widgets/app_badges.dart';
+import '../../../core/widgets/empty_state.dart';
 
 class GroupDashboardScreen extends StatefulWidget {
   final String groupId;
@@ -25,18 +27,31 @@ class GroupDashboardScreen extends StatefulWidget {
   State<GroupDashboardScreen> createState() => _GroupDashboardScreenState();
 }
 
-class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
+class _GroupDashboardScreenState extends State<GroupDashboardScreen> with SingleTickerProviderStateMixin {
   GroupModel? _group;
   List<MemberModel> _members = [];
   List<RoomModel> _rooms = [];
   bool _isLoadingGroup = true;
   String _groupError = '';
+  
+  late AnimationController _topoController;
 
   @override
   void initState() {
     super.initState();
+    _topoController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 10),
+    )..repeat();
+
     context.read<GroupBloc>().add(GroupLoadRequested(widget.groupId));
     context.read<RoomBloc>().add(GroupRoomsLoadRequested(widget.groupId));
+  }
+
+  @override
+  void dispose() {
+    _topoController.dispose();
+    super.dispose();
   }
 
   Future<void> _deleteRoom(String roomId) async {
@@ -44,20 +59,22 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderL),
-        title: Text('Delete History', style: AppTextStyles.headlineMedium),
+        backgroundColor: Colors.white,
+        title: Text('Delete History', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold)),
         content: Text(
           'Are you sure you want to delete this room and all its history? This action cannot be undone.',
-          style: AppTextStyles.bodyMedium,
+          style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.onSurfaceMuted)),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.bold)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
-              shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderM),
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -111,7 +128,8 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
   Widget _buildBody() {
     if (_groupError.isNotEmpty) {
       return Scaffold(
-        appBar: AppBar(backgroundColor: AppColors.secondary, foregroundColor: Colors.white),
+        backgroundColor: const Color(0xFFF8F9FA),
+        appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -138,12 +156,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
     }
     if (_isLoadingGroup || _group == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(
-          backgroundColor: AppColors.secondary,
-          foregroundColor: Colors.white,
-          elevation: 0,
-        ),
+        backgroundColor: const Color(0xFFF8F9FA),
         body: ShimmerLoading.cardWithList(),
       );
     }
@@ -152,6 +165,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
       memberCount: _members.length,
       rooms: _rooms,
       onDeleteRoom: _deleteRoom,
+      topoAnimation: _topoController,
     );
   }
 }
@@ -161,34 +175,20 @@ class _GroupDashboard extends StatelessWidget {
   final int memberCount;
   final List<RoomModel> rooms;
   final Future<void> Function(String roomId) onDeleteRoom;
+  final Animation<double> topoAnimation;
 
   const _GroupDashboard({
     required this.group,
     required this.memberCount,
     required this.rooms,
     required this.onDeleteRoom,
+    required this.topoAnimation,
   });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppColors.secondary.withOpacity(0.8),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          ),
-          onPressed: () => context.pop(),
-        ),
-      ),
+      backgroundColor: const Color(0xFFF8F9FA),
       body: RefreshIndicator(
         onRefresh: () async {
           context.read<GroupBloc>().add(GroupLoadRequested(group.id));
@@ -197,219 +197,249 @@ class _GroupDashboard extends StatelessWidget {
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           slivers: [
+            // ── Immersive Header ──
+            _buildSliverHeader(context),
+
+            // ── Action Grid ──
             SliverToBoxAdapter(
-              child: _buildGroupInfoCard(context),
+              child: _buildActionGrid(context),
             ),
-            SliverToBoxAdapter(
-              child: _buildActionRow(context),
-            ),
+
+            // ── Room List Header ──
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingL),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               sliver: SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: AppSizes.spacingM),
-                  child: Text(
-                    'Active & Past Rooms',
-                    style: AppTextStyles.headlineMedium.copyWith(fontWeight: FontWeight.w700),
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Row(
+                    children: [
+                      Text(
+                        'Active & Past Rooms',
+                        style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w800, color: AppColors.secondary),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${rooms.length} Total',
+                        style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.bold),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
+
+            // ── Room List ──
             _buildRoomList(context),
+            
+            const SliverToBoxAdapter(child: SizedBox(height: 100)),
           ],
         ),
       ),
     );
   }
 
-
-
-  Widget _buildGroupInfoCard(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingL),
-      child: Container(
-        margin: const EdgeInsets.only(top: AppSizes.spacingM),
-        padding: const EdgeInsets.all(AppSizes.spacingL),
-        decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: AppRadii.borderXL,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.06),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
+  Widget _buildSliverHeader(BuildContext context) {
+    return SliverAppBar(
+      expandedHeight: 280,
+      pinned: true,
+      backgroundColor: AppColors.secondary,
+      elevation: 0,
+      leading: IconButton(
+        icon: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.2),
+            shape: BoxShape.circle,
           ),
-          child: Column(
-            children: [
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                  image: group.avatarUrl != null
-                      ? DecorationImage(
-                          image: NetworkImage(group.avatarUrl!),
-                          fit: BoxFit.cover,
-                        )
-                      : null,
+          child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+        ),
+        onPressed: () => context.pop(),
+      ),
+      actions: [
+        IconButton(
+          icon: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.2),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.settings_rounded, color: Colors.white, size: 20),
+          ),
+          onPressed: () {}, // Future: Group Settings
+        ),
+        const SizedBox(width: 8),
+      ],
+      flexibleSpace: FlexibleSpaceBar(
+        background: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Gradient Background
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF2C3E50), Color(0xFF1A252F)],
                 ),
-                child: group.avatarUrl == null
-                    ? const Icon(Icons.group_rounded, size: 40, color: AppColors.primary)
-                    : null,
               ),
-              const SizedBox(height: AppSizes.spacingS),
-              Text(
-                group.name,
-                style: AppTextStyles.displayLarge.copyWith(fontSize: 26, fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center,
-              ),
-              if (group.description != null && group.description!.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  group.description!,
-                  style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              const SizedBox(height: AppSizes.spacingL),
-              Row(
+            ),
+            // Topographic Lines
+            AnimatedBuilder(
+              animation: topoAnimation,
+              builder: (context, child) {
+                return CustomPaint(
+                  painter: _TopoPainter(animationValue: topoAnimation.value, color: Colors.white.withOpacity(0.03)),
+                );
+              },
+            ),
+            // Content
+            SafeArea(
+              child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _buildStatPill(Icons.people_rounded, '$memberCount / ${group.maxMembers} Members'),
-                  if (group.inviteCode != null) ...[
-                    const SizedBox(width: AppSizes.spacingM),
-                    GestureDetector(
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: group.inviteCode!));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Invite code copied!')),
-                        );
-                      },
-                      child: _buildStatPill(Icons.copy_rounded, 'Code: ${group.inviteCode}'),
+                  const SizedBox(height: 40),
+                  // Avatar with Glow
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: 100, height: 100,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.primary.withOpacity(0.2),
+                        ),
+                      ),
+                      Container(
+                        width: 85, height: 85,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                          image: group.avatarUrl != null
+                              ? DecorationImage(image: NetworkImage(group.avatarUrl!), fit: BoxFit.cover)
+                              : null,
+                        ),
+                        child: group.avatarUrl == null
+                            ? const Icon(Icons.group_rounded, size: 40, color: Colors.white)
+                            : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    group.name,
+                    style: AppTextStyles.headlineSmall.copyWith(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 24),
+                  ),
+                  if (group.description != null && group.description!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 40),
+                      child: Text(
+                        group.description!,
+                        style: AppTextStyles.bodySmall.copyWith(color: Colors.white.withOpacity(0.7)),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
+                  const SizedBox(height: 20),
+                  // Stats Row
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _buildHeaderStat(Icons.people_rounded, '$memberCount Members'),
+                      const SizedBox(width: 12),
+                      if (group.inviteCode != null)
+                        GestureDetector(
+                          onTap: () {
+                            Clipboard.setData(ClipboardData(text: group.inviteCode!));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Invite code copied!'), duration: Duration(seconds: 1)),
+                            );
+                          },
+                          child: _buildHeaderStat(Icons.vpn_key_rounded, group.inviteCode!),
+                        ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+      ),
     );
   }
 
-  Widget _buildStatPill(IconData icon, String text) {
+  Widget _buildHeaderStat(IconData icon, String text) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: Colors.white.withOpacity(0.1),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border.withOpacity(0.5)),
+        border: Border.all(color: Colors.white.withOpacity(0.2)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: AppColors.primary),
+          Icon(icon, size: 12, color: Colors.white),
           const SizedBox(width: 6),
-          Text(text, style: AppTextStyles.labelSmall.copyWith(fontWeight: FontWeight.bold)),
+          Text(text, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
         ],
       ),
     );
   }
 
-  Widget _buildActionRow(BuildContext context) {
+  Widget _buildActionGrid(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSizes.spacingL, AppSizes.spacingM, AppSizes.spacingL, AppSizes.spacingXL),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
       child: Row(
-          children: [
-            Expanded(
-              child: _buildActionButton(
-                context,
-                icon: Icons.add_location_alt_rounded,
-                label: 'New Room',
-                isPrimary: true,
-                onTap: () async {
-                  await context.push('/room/create?groupId=${group.id}');
-                  if (context.mounted) {
-                    context.read<RoomBloc>().add(GroupRoomsLoadRequested(group.id));
-                  }
-                },
-              ),
+        children: [
+          // New Room - Primary
+          Expanded(
+            flex: 2,
+            child: _ActionCard(
+              icon: Icons.add_location_alt_rounded,
+              label: 'Start Trek',
+              isPrimary: true,
+              onTap: () async {
+                await context.push('/room/create?groupId=${group.id}');
+                if (context.mounted) {
+                  context.read<RoomBloc>().add(GroupRoomsLoadRequested(group.id));
+                }
+              },
             ),
-            const SizedBox(width: AppSizes.spacingM),
-            Expanded(
-              child: _buildActionButton(
-                context,
-                icon: Icons.person_add_alt_1_rounded,
-                label: 'Invite',
-                isPrimary: false,
-                onTap: () async {
-                  await context.push('/group/${group.id}/invite');
-                  if (context.mounted) {
-                    context.read<GroupBloc>().add(GroupLoadRequested(group.id));
-                  }
-                },
-              ),
+          ),
+          const SizedBox(width: 12),
+          // Invite
+          Expanded(
+            child: _ActionCard(
+              icon: Icons.person_add_rounded,
+              label: 'Invite',
+              isPrimary: false,
+              onTap: () async {
+                await context.push('/group/${group.id}/invite');
+                if (context.mounted) {
+                  context.read<GroupBloc>().add(GroupLoadRequested(group.id));
+                }
+              },
             ),
-            const SizedBox(width: AppSizes.spacingM),
-            Expanded(
-              child: _buildActionButton(
-                context,
-                icon: Icons.group_rounded,
-                label: 'Members',
-                isPrimary: false,
-                onTap: () async {
-                  await context.push('/group/${group.id}/members');
-                  if (context.mounted) {
-                    context.read<GroupBloc>().add(GroupLoadRequested(group.id));
-                  }
-                },
-              ),
+          ),
+          const SizedBox(width: 12),
+          // Members
+          Expanded(
+            child: _ActionCard(
+              icon: Icons.groups_rounded,
+              label: 'Members',
+              isPrimary: false,
+              onTap: () async {
+                await context.push('/group/${group.id}/members');
+                if (context.mounted) {
+                  context.read<GroupBloc>().add(GroupLoadRequested(group.id));
+                }
+              },
             ),
-          ],
-        ),
-    );
-  }
-
-  Widget _buildActionButton(BuildContext context, {required IconData icon, required String label, required bool isPrimary, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppRadii.borderL,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: isPrimary ? AppColors.primary : AppColors.surface,
-          borderRadius: AppRadii.borderL,
-          border: isPrimary ? null : Border.all(color: AppColors.border.withOpacity(0.3)),
-          boxShadow: [
-            if (isPrimary)
-              BoxShadow(
-                color: AppColors.primary.withOpacity(0.3),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              )
-            else
-              BoxShadow(
-                color: Colors.black.withOpacity(0.02),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: isPrimary ? Colors.white : AppColors.secondary, size: 24),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: AppTextStyles.labelSmall.copyWith(
-                color: isPrimary ? Colors.white : AppColors.secondary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -423,55 +453,36 @@ class _GroupDashboard extends StatelessWidget {
             final filtered = state.rooms.where((r) => r.groupId == group.id).toList();
             if (filtered.isNotEmpty) return _roomListSliver(context, filtered);
           }
-          return SliverToBoxAdapter(child: _emptyRoomsCard());
+          return SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.map_outlined,
+              title: 'No Rooms Yet',
+              subtitle: 'Start your first trek session to track location in real-time.',
+              actionLabel: 'Start Trek',
+              onAction: () async {
+                await context.push('/room/create?groupId=${group.id}');
+                if (context.mounted) {
+                  context.read<RoomBloc>().add(GroupRoomsLoadRequested(group.id));
+                }
+              },
+            ),
+          );
         },
       );
     }
     return _roomListSliver(context, rooms);
   }
 
-  Widget _emptyRoomsCard() {
-    return Padding(
-      padding: const EdgeInsets.all(AppSizes.spacingL),
-      child: Container(
-        padding: const EdgeInsets.all(AppSizes.spacingXL),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: AppRadii.borderL,
-          border: Border.all(color: AppColors.border.withOpacity(0.4), style: BorderStyle.solid),
-        ),
-        child: Center(
-          child: Column(
-            children: [
-              Icon(Icons.explore_off_rounded, size: 64, color: AppColors.onSurfaceMuted.withOpacity(0.5)),
-              const SizedBox(height: AppSizes.spacingM),
-              Text(
-                'No active rooms.',
-                style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Tap "New Room" to start a trek session.',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _roomListSliver(BuildContext context, List<RoomModel> roomList) {
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(AppSizes.spacingL, 0, AppSizes.spacingL, 100),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final room = roomList[index];
             return Padding(
-              padding: const EdgeInsets.only(bottom: AppSizes.spacingM),
-              child: _buildRoomCard(context, room),
+              padding: const EdgeInsets.only(bottom: 16),
+              child: _RoomCard(room: room, onDelete: () => onDeleteRoom(room.id)),
             );
           },
           childCount: roomList.length,
@@ -479,83 +490,168 @@ class _GroupDashboard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildRoomCard(BuildContext context, RoomModel room) {
+class _ActionCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool isPrimary;
+  final VoidCallback onTap;
+
+  const _ActionCard({
+    required this.icon,
+    required this.label,
+    required this.isPrimary,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        decoration: BoxDecoration(
+          color: isPrimary ? AppColors.primary : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            if (isPrimary)
+              BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 6))
+            else
+              BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+          ],
+          border: isPrimary ? null : Border.all(color: Colors.black.withOpacity(0.05)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: isPrimary ? Colors.white : AppColors.secondary, size: 28),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: AppTextStyles.labelSmall.copyWith(
+                color: isPrimary ? Colors.white : AppColors.secondary,
+                fontWeight: FontWeight.w900,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoomCard extends StatelessWidget {
+  final RoomModel room;
+  final VoidCallback onDelete;
+
+  const _RoomCard({required this.room, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = room.status == 'active';
+    
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadii.borderL,
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
+          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 15, offset: const Offset(0, 5)),
         ],
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: AppRadii.borderL,
-          onTap: () async {
-            if (room.status == 'ended') {
-              await context.push('/room/${room.id}/history?roomName=${Uri.encodeComponent(room.name)}');
-            } else {
-              await context.push('/room/${room.id}/lobby');
-            }
-            if (context.mounted) {
-              context.read<RoomBloc>().add(GroupRoomsLoadRequested(group.id));
-            }
-          },
+          borderRadius: BorderRadius.circular(24),
+          onTap: () => _handleTap(context),
           child: Padding(
-            padding: const EdgeInsets.all(AppSizes.spacingM),
+            padding: const EdgeInsets.all(20),
             child: Row(
               children: [
+                // Room Icon with Dynamic Border
                 Container(
-                  width: 60,
-                  height: 60,
+                  width: 60, height: 60,
                   decoration: BoxDecoration(
-                    color: room.status == 'active' 
-                        ? AppColors.success.withOpacity(0.1) 
-                        : AppColors.surfaceVariant,
-                    borderRadius: AppRadii.borderM,
+                    color: room.status == 'active'
+                        ? const Color(0xFF2ECC71).withOpacity(0.1)
+                        : room.status == 'pending'
+                            ? AppColors.primary.withOpacity(0.1)
+                            : const Color(0xFFF8F9FA),
+                    borderRadius: BorderRadius.circular(18),
+                    border: room.status == 'active'
+                        ? Border.all(color: const Color(0xFF2ECC71).withOpacity(0.3))
+                        : room.status == 'pending'
+                            ? Border.all(color: AppColors.primary.withOpacity(0.3))
+                            : null,
                   ),
                   child: Icon(
-                    Icons.map_rounded,
-                    color: room.status == 'active' ? AppColors.success : AppColors.primary,
+                    room.status == 'active'
+                        ? Icons.sensors_rounded
+                        : room.status == 'pending'
+                            ? Icons.schedule_rounded
+                            : Icons.map_rounded,
+                    color: room.status == 'active'
+                        ? const Color(0xFF2ECC71)
+                        : room.status == 'pending'
+                            ? AppColors.primary
+                            : AppColors.onSurfaceMuted,
                     size: 28,
                   ),
                 ),
-                const SizedBox(width: AppSizes.spacingM),
+                const SizedBox(width: 16),
+                // Details
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(room.name, style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
-                      if (room.roomCode != null)
-                        Text('Code: ${room.roomCode}', style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted)),
+                      Text(room.name, style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w800, fontSize: 17)),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          if (room.roomCode != null) ...[
+                            Text('Code: ${room.roomCode}', style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted, fontSize: 11)),
+                            const SizedBox(width: 8),
+                            Container(width: 4, height: 4, decoration: BoxDecoration(color: AppColors.onSurfaceMuted.withOpacity(0.3), shape: BoxShape.circle)),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            room.status == 'active'
+                                ? 'LIVE NOW'
+                                : room.status == 'pending'
+                                    ? 'PENDING'
+                                    : 'FINISHED',
+                            style: TextStyle(
+                              color: room.status == 'active'
+                                  ? const Color(0xFF2ECC71)
+                                  : room.status == 'pending'
+                                      ? AppColors.primary
+                                      : AppColors.onSurfaceMuted,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
+                // Action / Status Badge
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    AppStatusBadge(status: room.status),
-                    if (room.status == 'ended') ...[
-                      const SizedBox(height: AppSizes.spacingXS),
-                      InkWell(
-                        onTap: () => onDeleteRoom(room.id),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
+                    if (!isActive && room.status == 'ended')
+                      IconButton(
+                        onPressed: onDelete,
+                        icon: Container(
+                          padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(color: AppColors.error.withOpacity(0.1), shape: BoxShape.circle),
                           child: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 16),
                         ),
-                      ),
-                    ] else ...[
-                      const SizedBox(height: AppSizes.spacingXS),
+                      )
+                    else
                       const Icon(Icons.arrow_forward_ios_rounded, color: AppColors.onSurfaceMuted, size: 14),
-                    ],
                   ],
                 ),
               ],
@@ -565,4 +661,56 @@ class _GroupDashboard extends StatelessWidget {
       ),
     );
   }
+
+  void _handleTap(BuildContext context) async {
+    if (room.status == 'ended') {
+      await context.push('/room/${room.id}/history?roomName=${Uri.encodeComponent(room.name)}');
+    } else {
+      await context.push('/room/${room.id}/lobby');
+    }
+    if (context.mounted) {
+      context.read<RoomBloc>().add(GroupRoomsLoadRequested(room.groupId));
+    }
+  }
+}
+
+class _TopoPainter extends CustomPainter {
+  final double animationValue;
+  final Color color;
+
+  _TopoPainter({required this.animationValue, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+
+    final centerX = size.width / 2;
+    final centerY = size.height / 2;
+
+    for (int i = 1; i <= 8; i++) {
+      final path = Path();
+      final radius = (i * 40.0) + (animationValue * 40.0);
+      
+      for (int angle = 0; angle < 360; angle += 5) {
+        final radian = angle * math.pi / 180;
+        final distortion = 10 * math.sin(radian * 4 + animationValue * math.pi * 2);
+        final x = centerX + (radius + distortion) * math.cos(radian);
+        final y = centerY + (radius + distortion) * math.sin(radian);
+        
+        if (angle == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TopoPainter oldDelegate) => true;
 }

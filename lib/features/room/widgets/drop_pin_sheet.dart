@@ -4,6 +4,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../bloc/map_bloc.dart';
 import '../repository/pin_repository.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
 
 /// Bottom sheet triggered by a long-press on the map.
 class DropPinSheet extends StatefulWidget {
@@ -51,9 +53,9 @@ class _DropPinSheetState extends State<DropPinSheet> {
   static const _maxPins = 10;
 
   static const _types = [
-    _PinType('meetup', '📍 Meetup', Color(0xFF27AE60)),
-    _PinType('danger', '⚠️ Danger', Color(0xFFE67E22)),
-    _PinType('custom', '🔵 Custom', Color(0xFF2980B9)),
+    _PinType('meetup', 'Meetup', Icons.location_on_rounded, Color(0xFF27AE60)),
+    _PinType('danger', 'Danger', Icons.warning_rounded, Color(0xFFE67E22)),
+    _PinType('custom', 'Custom', Icons.bookmark_rounded, Color(0xFF2980B9)),
   ];
 
   Color get _selectedColor =>
@@ -102,246 +104,343 @@ class _DropPinSheetState extends State<DropPinSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          color: const Color(0xFFF8F9FA), // Modern off-white
+          borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withAlpha(25),
-              blurRadius: 20,
-              offset: const Offset(0, -4),
+              color: Colors.black.withOpacity(0.15),
+              blurRadius: 30,
+              offset: const Offset(0, -10),
             ),
           ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Grab Handle
             Container(
-              margin: const EdgeInsets.only(top: 10),
-              width: 36, height: 4,
+              margin: const EdgeInsets.only(top: 12),
+              width: 40, height: 4,
               decoration: BoxDecoration(
-                color: Colors.grey[300],
+                color: Colors.black.withOpacity(0.05),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Header
-                    Row(
+            
+            Flexible(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: _selectedColor.withAlpha(30),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(Icons.push_pin_rounded,
-                              color: _selectedColor, size: 20),
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Text('Drop a Pin',
-                              style: TextStyle(
-                                fontFamily: 'Poppins',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF2C3E50),
-                              )),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: atLimit
-                                ? const Color(0xFFC0392B).withAlpha(20)
-                                : const Color(0xFF27AE60).withAlpha(20),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '$pinCount / $_maxPins pins',
-                            style: TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: atLimit
-                                  ? const Color(0xFFC0392B)
-                                  : const Color(0xFF27AE60),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    if (atLimit)
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFC0392B).withAlpha(15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Row(
+                        // Header Row
+                        Row(
                           children: [
-                            Icon(Icons.warning_rounded,
-                                color: Color(0xFFC0392B), size: 16),
-                            SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: _selectedColor.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(Icons.push_pin_rounded,
+                                  color: _selectedColor, size: 22),
+                            ),
+                            const SizedBox(width: 14),
                             Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Drop a Pin',
+                                      style: AppTextStyles.headlineSmall.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.secondary,
+                                      )),
+                                  Text(
+                                    atLimit ? 'Limit reached' : 'Mark a location on the map',
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      color: AppColors.onSurfaceMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: atLimit
+                                    ? AppColors.error.withOpacity(0.1)
+                                    : AppColors.success.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                               child: Text(
-                                'Maximum 10 pins reached. Remove a pin to add a new one.',
+                                '$pinCount / $_maxPins',
                                 style: TextStyle(
                                   fontFamily: 'Poppins',
-                                  fontSize: 12,
-                                  color: Color(0xFFC0392B),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: atLimit ? AppColors.error : AppColors.success,
                                 ),
                               ),
                             ),
                           ],
                         ),
-                      )
-                    else ...[
-                      // Type chips
-                      const Text('Pin Type',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF7F8C8D),
-                          )),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: _types.map((t) {
-                          final sel = _selectedType == t.id;
-                          return Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: GestureDetector(
-                                onTap: () =>
-                                    setState(() => _selectedType = t.id),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 150),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 10),
-                                  decoration: BoxDecoration(
-                                    color: sel
-                                        ? t.color.withAlpha(30)
-                                        : Colors.grey[100],
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: sel
-                                          ? t.color
-                                          : Colors.transparent,
-                                      width: 2,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Text(t.label.split(' ')[0],
-                                          style: const TextStyle(fontSize: 20)),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        t.label.split(' ')[1],
-                                        style: TextStyle(
-                                          fontFamily: 'Poppins',
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: sel
-                                              ? t.color
-                                              : const Color(0xFF7F8C8D),
-                                        ),
-                                      ),
-                                    ],
+                        const SizedBox(height: 24),
+
+                        if (atLimit)
+                          _buildLimitWarning()
+                        else ...[
+                          // ── Pin Type Selection ──
+                          const _SectionHeader(title: 'PIN CATEGORY'),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: _types.map((t) {
+                              final isSelected = _selectedType == t.id;
+                              return Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: _TypeCard(
+                                    type: t,
+                                    isSelected: isSelected,
+                                    onTap: () => setState(() => _selectedType = t.id),
                                   ),
                                 ),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 24),
+
+                          // ── Details Card ──
+                          const _SectionHeader(title: 'DETAILS'),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(24),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.03),
+                                  blurRadius: 15,
+                                  offset: const Offset(0, 5),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              children: [
+                                TextFormField(
+                                  controller: _labelController,
+                                  maxLength: Validators.maxPinLabelLength,
+                                  decoration: InputDecoration(
+                                    labelText: 'Label *',
+                                    hintText: 'e.g. Base Camp',
+                                    border: InputBorder.none,
+                                    icon: Icon(Icons.edit_rounded, color: _selectedColor, size: 20),
+                                    counterText: '',
+                                  ),
+                                  style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 15),
+                                  validator: Validators.validatePinLabel,
+                                ),
+                                const Divider(height: 32),
+                                TextFormField(
+                                  controller: _noteController,
+                                  maxLines: 2,
+                                  maxLength: Validators.maxPinNoteLength,
+                                  decoration: InputDecoration(
+                                    labelText: 'Note (optional)',
+                                    hintText: 'Add extra info...',
+                                    border: InputBorder.none,
+                                    icon: Icon(Icons.notes_rounded, color: AppColors.onSurfaceMuted, size: 20),
+                                  ),
+                                  style: const TextStyle(fontFamily: 'Poppins', fontSize: 14),
+                                  validator: Validators.validatePinNote,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 32),
+
+                          // ── Submit Button ──
+                          GestureDetector(
+                            onTap: _isLoading ? null : _drop,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 300),
+                              width: double.infinity,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: _isLoading
+                                      ? [Colors.grey.shade400, Colors.grey.shade500]
+                                      : [const Color(0xFFFF8A65), const Color(0xFFFF6E40)],
+                                ),
+                                borderRadius: BorderRadius.circular(18),
+                                boxShadow: [
+                                  if (!_isLoading)
+                                    BoxShadow(
+                                      color: const Color(0xFFFF8A65).withOpacity(0.4),
+                                      blurRadius: 15,
+                                      offset: const Offset(0, 5),
+                                    )
+                                ],
+                              ),
+                              child: Center(
+                                child: _isLoading
+                                    ? const SizedBox(
+                                        width: 24, height: 24,
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                      )
+                                    : Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.add_location_alt_rounded, color: Colors.white, size: 20),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'Drop Pin',
+                                            style: AppTextStyles.labelLarge.copyWith(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
+                                              letterSpacing: 0.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                               ),
                             ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Label
-                      TextFormField(
-                        controller: _labelController,
-                        maxLength: Validators.maxPinLabelLength,
-                        decoration: InputDecoration(
-                          labelText: 'Label *',
-                          labelStyle:
-                              const TextStyle(fontFamily: 'Poppins'),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide:
-                                BorderSide(color: _selectedColor, width: 2),
                           ),
-                          counterText: '',
-                        ),
-                        style: const TextStyle(fontFamily: 'Poppins'),
-                        validator: Validators.validatePinLabel,
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Note
-                      TextFormField(
-                        controller: _noteController,
-                        maxLines: 2,
-                        maxLength: Validators.maxPinNoteLength,
-                        decoration: InputDecoration(
-                          labelText: 'Note (optional)',
-                          labelStyle:
-                              const TextStyle(fontFamily: 'Poppins'),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide:
-                                BorderSide(color: _selectedColor, width: 2),
-                          ),
-                        ),
-                        style: const TextStyle(fontFamily: 'Poppins'),
-                        validator: Validators.validatePinNote,
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Drop button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton.icon(
-                          onPressed: _isLoading ? null : _drop,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _selectedColor,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14)),
-                          ),
-                          icon: _isLoading
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white),
-                                )
-                              : const Icon(Icons.push_pin_rounded),
-                          label: Text(
-                            _isLoading ? 'Dropping…' : 'Drop Pin',
-                            style: const TextStyle(
-                              fontFamily: 'Poppins',
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLimitWarning() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.error.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.error.withOpacity(0.2)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: const BoxDecoration(color: AppColors.error, shape: BoxShape.circle),
+            child: const Icon(Icons.warning_rounded, color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 16),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Pin Limit Reached',
+                  style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold, color: AppColors.error),
+                ),
+                Text(
+                  'Remove a pin to add a new one.',
+                  style: TextStyle(fontFamily: 'Poppins', fontSize: 12, color: AppColors.error),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  const _SectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontFamily: 'Poppins',
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: AppColors.onSurfaceMuted,
+          letterSpacing: 1.2,
+        ),
+      ),
+    );
+  }
+}
+
+class _TypeCard extends StatelessWidget {
+  final _PinType type;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _TypeCard({
+    required this.type,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: isSelected ? type.color : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? type.color : Colors.black.withOpacity(0.05),
+            width: 2,
+          ),
+          boxShadow: [
+            if (isSelected)
+              BoxShadow(
+                color: type.color.withOpacity(0.3),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              )
+            else
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 5,
+                offset: const Offset(0, 2),
+              ),
+          ],
+        ),
+        child: Column(
+          children: [
+            Icon(
+              type.icon,
+              color: isSelected ? Colors.white : type.color,
+              size: 28,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              type.label,
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: isSelected ? Colors.white : AppColors.secondary,
               ),
             ),
           ],
@@ -354,6 +453,7 @@ class _DropPinSheetState extends State<DropPinSheet> {
 class _PinType {
   final String id;
   final String label;
+  final IconData icon;
   final Color color;
-  const _PinType(this.id, this.label, this.color);
+  const _PinType(this.id, this.label, this.icon, this.color);
 }

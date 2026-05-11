@@ -35,10 +35,10 @@ class HiveService {
   // ── Location cache ───────────────────────────────────────────────────────
   static Future<void> cacheLocation(
           String userId, Map<String, dynamic> data) async =>
-      locationCache.put('last_$userId', data);
+      locationCache.put('loc:$userId', data);
 
   static Map<String, dynamic>? getCachedLocation(String userId) {
-    final raw = locationCache.get('last_$userId');
+    final raw = locationCache.get('loc:$userId');
     if (raw == null) return null;
     return Map<String, dynamic>.from(raw as Map);
   }

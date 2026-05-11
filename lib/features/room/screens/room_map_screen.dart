@@ -1,4 +1,6 @@
+// lib/features/room/screens/room_map_screen.dart
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +14,7 @@ import '../bloc/room_bloc.dart';
 import '../../location/bloc/location_bloc.dart';
 import '../../sos/bloc/sos_bloc.dart';
 import '../repository/pin_repository.dart';
+import '../repository/room_repository.dart';
 import '../widgets/drop_pin_sheet.dart';
 import '../widgets/member_detail_sheet.dart';
 import '../widgets/pin_detail_sheet.dart';
@@ -52,30 +55,23 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     _pinRepository = context.read<PinRepository>();
 
     _loadMapStyle();
-    
-    // ONLY request permission/start tracking if room is ACTIVE (Privacy-by-Design)
+
+    // Subscribe to room updates for member changes - ensures we get new members in real-time
+    _roomBloc.add(RoomSubscribeRequested(widget.roomId));
+
     if (widget.room.status == RoomStatus.active) {
       _startTrackingWithProfile();
-    } else {
-      debugPrint('ℹ️ MAP: Room is ${widget.room.status} — delaying location tracking.');
     }
 
-    // Seed member list immediately if already loaded
     _seedMembers();
-
-    // Start live pin subscription and seed existing pins
     _initPins();
 
-    // Hook up marker taps to show the bottom sheet
     context.read<LocationService>().onMarkerTap = (userId) async {
       if (!mounted) return;
       final mapState = _mapBloc.state;
-
-      final payload = Map<String, dynamic>.from(
-          mapState.rawLocations[userId] as Map<String, dynamic>? ?? {});
+      final payload = Map<String, dynamic>.from(mapState.rawLocations[userId] as Map<String, dynamic>? ?? {});
       if (payload.isEmpty) return;
 
-      // Always try to fetch the freshest profile from DB
       try {
         final profile = await Supabase.instance.client
             .from('users')
@@ -93,8 +89,6 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
 
       if (!mounted) return;
 
-      // Build a synthetic RoomMemberModel from fetched data so the
-      // sheet's member-based logic works even if RoomBloc isn't loaded.
       RoomMemberModel? member;
       final roomState = _roomBloc.state;
       if (roomState is RoomLoaded) {
@@ -104,31 +98,22 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
             );
       }
 
-      MemberDetailSheet.show(
-        context,
-        member: member,
-        payload: payload,
-        myLatLng: mapState.myLatLng,
-      );
+      MemberDetailSheet.show(context, member: member, payload: payload, myLatLng: mapState.myLatLng);
     };
 
-    // Hook up pin taps to show the pin detail sheet
     context.read<LocationService>().onPinTap = (pinId) {
       if (!mounted) return;
       final mapState = _mapBloc.state;
       final pin = mapState.pins[pinId];
       if (pin == null) return;
       final roomState = _roomBloc.state;
-      final roomCreatorId =
-          roomState is RoomLoaded ? roomState.room.createdBy : '';
+      final roomCreatorId = roomState is RoomLoaded ? roomState.room.createdBy : '';
       PinDetailSheet.show(context, pin: pin, roomCreatorId: roomCreatorId);
     };
   }
 
   Future<void> _initPins() async {
-    // Subscribe for live pin broadcasts
     _mapBloc.add(MapPinSubscriptionStarted(widget.roomId));
-    // Seed existing active pins from DB
     try {
       final pins = await _pinRepository.getPins(widget.roomId);
       if (mounted) _mapBloc.add(MapPinsLoaded(pins));
@@ -140,16 +125,11 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   Future<void> _startTrackingWithProfile() async {
     String? displayName;
     String? avatarUrl;
-
     try {
       final client = Supabase.instance.client;
       final uid = client.auth.currentUser?.id;
       if (uid != null) {
-        final profile = await client
-            .from('users')
-            .select('display_name, avatar_url')
-            .eq('id', uid)
-            .maybeSingle();
+        final profile = await client.from('users').select('display_name, avatar_url').eq('id', uid).maybeSingle();
         if (profile != null) {
           displayName = profile['display_name'] as String?;
           avatarUrl = profile['avatar_url'] as String?;
@@ -158,14 +138,8 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     } catch (e) {
       debugPrint('⚠️ MAP: profile fetch failed → $e');
     }
-
     if (!mounted) return;
-
-    _locationBloc.add(LocationTrackingStarted(
-      widget.roomId,
-      displayName: displayName,
-      avatarUrl: avatarUrl,
-    ));
+    _locationBloc.add(LocationTrackingStarted(widget.roomId, displayName: displayName, avatarUrl: avatarUrl));
     _locationBloc.add(LocationSubscriptionStarted(widget.roomId));
   }
 
@@ -173,6 +147,20 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     final roomState = _roomBloc.state;
     if (roomState is RoomLoaded && roomState.members.isNotEmpty) {
       _mapBloc.add(MapMembersUpdated(roomState.members));
+    } else {
+      // If no members in state, fetch them now
+      _loadMembersForMap();
+    }
+  }
+
+  Future<void> _loadMembersForMap() async {
+    try {
+      final members = await context.read<RoomRepository>().getRoomMembers(widget.roomId);
+      if (mounted) {
+        _mapBloc.add(MapMembersUpdated(members));
+      }
+    } catch (e) {
+      debugPrint('⚠️ MAP: failed to load members → $e');
     }
   }
 
@@ -202,9 +190,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   }
 
   Future<void> _moveToUser(LatLng target) async {
-    await _mapController?.animateCamera(
-      CameraUpdate.newLatLngZoom(target, _initialZoom),
-    );
+    await _mapController?.animateCamera(CameraUpdate.newLatLngZoom(target, _initialZoom));
   }
 
   bool _hasAnySos(MapState mapState) {
@@ -219,29 +205,20 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   Widget build(BuildContext context) {
     return MultiBlocListener(
       listeners: [
-        // Forward camera to user location
         BlocListener<MapBloc, MapState>(
-          listenWhen: (prev, curr) =>
-              curr.followMyLocation &&
-              curr.myLatLng != null &&
-              curr.myLatLng != prev.myLatLng,
+          listenWhen: (prev, curr) => curr.followMyLocation && curr.myLatLng != null && curr.myLatLng != prev.myLatLng,
           listener: (context, state) {
             if (state.followMyLocation && state.myLatLng != null) {
               _moveToUser(state.myLatLng!);
             }
           },
         ),
-        // Defer MapSubscriptionStarted until LocationTracking is active so
-        // MapBloc reuses the shared _broadcastChannel (not a new orphan).
         BlocListener<LocationBloc, LocationState>(
-          listenWhen: (prev, curr) =>
-              prev is! LocationTracking && curr is LocationTracking,
+          listenWhen: (prev, curr) => prev is! LocationTracking && curr is LocationTracking,
           listener: (context, state) {
-            debugPrint('✅ MAP SCREEN: LocationTracking active — starting MapSubscription');
             _mapBloc.add(MapSubscriptionStarted(widget.roomId));
           },
         ),
-        // Feed updated member list into MapBloc for rich markers
         BlocListener<RoomBloc, RoomState>(
           listenWhen: (prev, curr) {
             if (curr is RoomEnded) return true;
@@ -253,14 +230,10 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
             if (state is RoomLoaded) {
               _mapBloc.add(MapMembersUpdated(state.members));
             } else if (state is RoomEnded) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Room has ended')),
-              );
-              // Stop tracking
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room has ended')));
               context.read<LocationBloc>().add(const LocationTrackingStopped());
               context.read<LocationBloc>().add(const LocationSubscriptionStopped());
-              
-              context.go('/room/${state.room.id}/history?roomName=${Uri.encodeComponent(state.room.name)}');
+              context.go('/group/${state.room.groupId}');
             }
           },
         ),
@@ -272,48 +245,43 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
 
             return Stack(
               children: [
-                // ── Full screen map ──────────────────────────────────
+                // ── Map ──
                 GoogleMap(
                   onMapCreated: _onMapCreated,
                   style: _mapStyle,
-                  initialCameraPosition: CameraPosition(
-                    target: initialTarget,
-                    zoom: _initialZoom,
-                  ),
-                  markers: {
-                    ...mapState.markers.values,
-                    ...mapState.pinMarkers.values,
-                  },
+                  initialCameraPosition: CameraPosition(target: initialTarget, zoom: _initialZoom),
+                  markers: {...mapState.markers.values, ...mapState.pinMarkers.values},
                   myLocationEnabled: true,
                   myLocationButtonEnabled: false,
-                  compassEnabled: true,
+                  compassEnabled: false,
                   mapToolbarEnabled: false,
                   zoomControlsEnabled: false,
                   buildingsEnabled: false,
-                  onLongPress: (LatLng pos) => DropPinSheet.show(
-                    context,
-                    position: pos,
-                    roomId: widget.roomId,
-                  ),
+                  onLongPress: (LatLng pos) => DropPinSheet.show(context, position: pos, roomId: widget.roomId),
                 ),
 
-                // ── SOS Overlay ──────────────────────────────────────
+                // ── SOS Overlay ──
                 if (_hasAnySos(mapState))
                   Positioned.fill(
                     child: IgnorePointer(
                       child: Container(
-                        color: AppColors.error.withOpacity(0.2),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: AppColors.error.withOpacity(0.5), width: 10),
+                        ),
+                        child: Container(
+                          color: AppColors.error.withOpacity(0.1),
+                        ),
                       ),
                     ),
                   ),
 
-                // ── Top bar ──────────────────────────────────────────
+                // ── Premium Top Bar ──
                 Positioned(
-                  top: MediaQuery.of(context).padding.top + 8,
-                  left: 12,
-                  right: 12,
+                  top: MediaQuery.of(context).padding.top + 16,
+                  left: 20,
+                  right: 20,
                   child: _TopBar(
-                    roomId: widget.roomId,
+                    roomName: widget.room.name,
                     memberCount: mapState.rawLocations.length,
                     onBack: () {
                       _locationBloc.add(const LocationTrackingStopped());
@@ -323,76 +291,42 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   ),
                 ),
 
-                // ── Bottom controls ──────────────────────────────────
+                // ── Bottom Controls Hub ──
                 Positioned(
-                  bottom: 32,
-                  right: 16,
+                  bottom: MediaQuery.of(context).padding.bottom + 20,
+                  right: 20,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Follow me toggle
-                      FloatingActionButton.small(
-                        heroTag: 'follow',
-                        backgroundColor: mapState.followMyLocation
-                            ? AppColors.primary
-                            : Colors.white,
-                        onPressed: () =>
-                            _mapBloc.add(const MapCameraFollowToggled()),
-                        child: Icon(
-                          Icons.my_location_rounded,
-                          color: mapState.followMyLocation
-                              ? Colors.white
-                              : AppColors.secondary,
-                        ),
+                      _MapControlAction(
+                        icon: Icons.my_location_rounded,
+                        isActive: mapState.followMyLocation,
+                        onTap: () => _mapBloc.add(const MapCameraFollowToggled()),
                       ),
-                      const SizedBox(height: AppSizes.spacingM),
-
-                      // Chat Button
-                      FloatingActionButton.small(
-                        heroTag: 'chat',
-                        backgroundColor: Colors.white,
-                        onPressed: () => context.push('/room/${widget.roomId}/chat'),
-                        child: const Icon(
-                          Icons.chat_bubble_rounded,
-                          color: AppColors.secondary,
-                        ),
+                      const SizedBox(height: 12),
+                      _MapControlAction(
+                        icon: Icons.chat_bubble_rounded,
+                        isActive: false,
+                        onTap: () => context.push('/room/${widget.roomId}/chat'),
                       ),
-                      const SizedBox(height: AppSizes.spacingM),
-
-                      // SOS Button (72dp FAB widget)
+                      const SizedBox(height: 12),
                       SosButtonWidget(roomId: widget.roomId),
-                      const SizedBox(height: AppSizes.spacingM),
-
-                      // Pause button
-                      FloatingActionButton.small(
-                        heroTag: 'pause',
-                        backgroundColor: mapState.isPaused
-                            ? AppColors.primary
-                            : Colors.white,
-                        onPressed: () => _mapBloc.add(const MapPauseToggled()),
-                        child: Icon(
-                          mapState.isPaused
-                              ? Icons.play_arrow_rounded
-                              : Icons.pause_rounded,
-                          color: mapState.isPaused
-                              ? Colors.white
-                              : AppColors.secondary,
-                        ),
+                      const SizedBox(height: 12),
+                      _MapControlAction(
+                        icon: mapState.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                        isActive: mapState.isPaused,
+                        onTap: () => _mapBloc.add(const MapPauseToggled()),
                       ),
-                      const SizedBox(height: AppSizes.spacingM),
-
-                      // End room button (creator only)
+                      const SizedBox(height: 12),
+                      // End Room Action
                       BlocBuilder<RoomBloc, RoomState>(
                         builder: (context, roomState) {
-                          if (roomState is RoomLoaded &&
-                              roomState.room.createdBy ==
-                                  _currentUid()) {
-                            return FloatingActionButton(
-                              heroTag: 'end_room',
-                              backgroundColor: AppColors.error,
-                              onPressed: () => _confirmEnd(context),
-                              child: const Icon(Icons.stop_rounded,
-                                  color: Colors.white),
+                          if (roomState is RoomLoaded && roomState.room.createdBy == _currentUid()) {
+                            return _MapControlAction(
+                              icon: Icons.stop_rounded,
+                              isActive: false,
+                              color: AppColors.error,
+                              onTap: () => _confirmEnd(context),
                             );
                           }
                           return const SizedBox.shrink();
@@ -402,13 +336,11 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   ),
                 ),
 
-                // ── Member count pill ────────────────────────────────
+                // ── Live Status Badge ──
                 Positioned(
-                  bottom: 32,
-                  left: 16,
-                  child: _MemberCountPill(
-                    count: mapState.rawLocations.length,
-                  ),
+                  bottom: MediaQuery.of(context).padding.bottom + 20,
+                  left: 20,
+                  child: _LiveStatusBadge(count: mapState.rawLocations.length),
                 ),
               ],
             );
@@ -418,30 +350,22 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     );
   }
 
-  String _currentUid() =>
-      context.read<LocationBloc>().state is LocationTracking
-          ? (context.read<LocationBloc>().state as LocationTracking).roomId
-          : '';
+  String _currentUid() => Supabase.instance.client.auth.currentUser?.id ?? '';
 
   Future<void> _confirmEnd(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text('End Room', style: AppTextStyles.headlineMedium),
-        content: Text(
-            'End this room for everyone? This cannot be undone.',
-            style: AppTextStyles.bodyMedium),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: Colors.white,
+        title: Text('End Trek', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900)),
+        content: Text('Finish this trek for all members? This action is permanent.', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel', style: TextStyle(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.bold))),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('End Room',
-                style: TextStyle(color: Colors.white)),
+            child: const Text('End Trek', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -449,104 +373,128 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     if (confirmed == true && context.mounted) {
       _roomBloc.add(RoomEndRequested(widget.roomId));
       _locationBloc.add(const LocationTrackingStopped());
-      context.go('/home');
     }
   }
 }
 
-// ── Top bar ───────────────────────────────────────────────────────────────────
-
 class _TopBar extends StatelessWidget {
-  final String roomId;
+  final String roomName;
   final int memberCount;
   final VoidCallback onBack;
 
-  const _TopBar({
-    required this.roomId,
-    required this.memberCount,
-    required this.onBack,
-  });
+  const _TopBar({required this.roomName, required this.memberCount, required this.onBack});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingM, vertical: AppSizes.spacingS),
-      decoration: BoxDecoration(
-        color: AppColors.secondary.withOpacity(0.9),
-        borderRadius: AppRadii.borderM,
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: onBack,
-            child: const Icon(Icons.arrow_back_rounded,
-                color: Colors.white, size: AppSizes.iconSM),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.8),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withOpacity(0.5)),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 5))],
           ),
-          const SizedBox(width: AppSizes.spacingM),
-          Expanded(
-            child: Text(
-              'LIVE',
-              style: AppTextStyles.labelLarge.copyWith(
-                color: Colors.white,
-                letterSpacing: 1.5,
-              ),
-            ),
-          ),
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.success,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.circle, color: Colors.white, size: 8),
-                const SizedBox(width: 4),
-                Text(
-                  '$memberCount',
-                  style: AppTextStyles.labelMedium.copyWith(color: Colors.white),
+          child: Row(
+            children: [
+              GestureDetector(
+                onTap: onBack,
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: AppColors.background, shape: BoxShape.circle),
+                  child: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.secondary, size: 16),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(roomName, style: AppTextStyles.headlineSmall.copyWith(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.secondary), overflow: TextOverflow.ellipsis),
+                    Row(
+                      children: [
+                        Container(width: 6, height: 6, decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle)),
+                        const SizedBox(width: 6),
+                        Text('LIVE TREK', style: AppTextStyles.labelSmall.copyWith(color: AppColors.success, fontWeight: FontWeight.w900, fontSize: 9, letterSpacing: 1.0)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(color: AppColors.secondary, borderRadius: BorderRadius.circular(16)),
+                child: Row(
+                  children: [
+                    const Icon(Icons.people_rounded, color: Colors.white, size: 12),
+                    const SizedBox(width: 6),
+                    Text('$memberCount', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-// ── Member count pill ─────────────────────────────────────────────────────────
+class _MapControlAction extends StatelessWidget {
+  final IconData icon;
+  final bool isActive;
+  final VoidCallback onTap;
+  final Color? color;
 
-class _MemberCountPill extends StatelessWidget {
+  const _MapControlAction({required this.icon, required this.isActive, required this.onTap, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: Container(
+            width: 48, height: 48,
+            decoration: BoxDecoration(
+              color: isActive ? (color ?? AppColors.primary) : Colors.white.withOpacity(0.9),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+              border: Border.all(color: Colors.white.withOpacity(0.3)),
+            ),
+            child: Icon(icon, color: isActive ? Colors.white : (color ?? AppColors.secondary), size: 22),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveStatusBadge extends StatelessWidget {
   final int count;
-  const _MemberCountPill({required this.count});
+  const _LiveStatusBadge({required this.count});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingL, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: AppColors.secondary,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 15, offset: const Offset(0, 5))],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.people_rounded,
-              size: 16, color: AppColors.secondary),
-          const SizedBox(width: 6),
-          Text(
-            '$count online',
-            style: AppTextStyles.labelMedium,
-          ),
+          const Icon(Icons.radar_rounded, color: AppColors.success, size: 18),
+          const SizedBox(width: 8),
+          Text('$count Members Synced', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
         ],
       ),
     );

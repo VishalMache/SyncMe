@@ -2,17 +2,20 @@ import 'dart:async';
 import 'dart:collection';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/room/repository/route_repository.dart';
 import 'connectivity_service.dart';
 import 'foreground_location_service.dart';
+import 'hive_service.dart';
 
-class LocationService {
+class LocationService with WidgetsBindingObserver {
   static const _locationCacheBox = 'location_cache';
-  static const _broadcastIntervalSeconds = 15;
+  static const _activeRoomBox = 'active_room';
+  static const _foregroundIntervalSeconds = 15;
+  static const _backgroundIntervalSeconds = 30;
 
   final SupabaseClient _client = Supabase.instance.client;
   final Battery _battery = Battery();
@@ -31,9 +34,12 @@ class LocationService {
   String? _avatarUrl;
   bool _isPaused = false;
   bool _isSos = false;
+  bool _isBackground = false;
   int _cachedBatteryPct = 100;
 
   final Queue<Map<String, dynamic>> _offlineQueue = Queue();
+  final Queue<Map<String, dynamic>> _offlineRouteQueue = Queue();
+  static const _offlineRouteQueueKey = 'offline_route_queue';
   static const _maxQueueSize = 50;
 
   RealtimeChannel? _broadcastChannel;
@@ -52,7 +58,63 @@ class LocationService {
     required ConnectivityService connectivityService,
     required RouteRepository routeRepository,
   })  : _connectivityService = connectivityService,
-        _routeRepository = routeRepository;
+        _routeRepository = routeRepository {
+    WidgetsBinding.instance.addObserver(this);
+    _loadOfflineRouteQueue();
+  }
+
+  void _loadOfflineRouteQueue() {
+    try {
+      final box = Hive.box(_locationCacheBox);
+      final raw = box.get(_offlineRouteQueueKey) as List<dynamic>?;
+      if (raw != null) {
+        for (final item in raw) {
+          _offlineRouteQueue.addLast(Map<String, dynamic>.from(item as Map));
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ LOCATION: failed to load offline route queue → $e');
+    }
+  }
+
+  void _saveOfflineRouteQueue() {
+    try {
+      final box = Hive.box(_locationCacheBox);
+      box.put(_offlineRouteQueueKey, _offlineRouteQueue.toList());
+    } catch (e) {
+      debugPrint('⚠️ LOCATION: failed to save offline route queue → $e');
+    }
+  }
+
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (_isBackground) {
+        _isBackground = false;
+        _restartBroadcastTimer();
+      }
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      if (!_isBackground) {
+        _isBackground = true;
+        _restartBroadcastTimer();
+      }
+    }
+  }
+
+  void _restartBroadcastTimer() {
+    if (_activeRoomId == null) return;
+    _broadcastTimer?.cancel();
+    final interval = _isBackground ? _backgroundIntervalSeconds : _foregroundIntervalSeconds;
+    debugPrint('🔄 LOCATION: switched broadcast interval to ${interval}s (isBackground: $_isBackground)');
+    _broadcastTimer = Timer.periodic(
+      Duration(seconds: interval),
+      (_) => _broadcastLocation(),
+    );
+  }
 
   // ── 1. Request permissions ────────────────────────────────────────────────
   Future<bool> requestLocationPermissions() async {
@@ -101,6 +163,26 @@ class LocationService {
     _isPaused = false;
     debugPrint('🔄 LOCATION: starting tracking for room $roomId');
 
+    // Create broadcast channel FIRST so it's ready for self-update callbacks
+    _broadcastChannel = _client.channel('room:$roomId:locations');
+
+    // Subscribe to our own broadcast channel to receive our own location updates
+    // This ensures the self-pin renders on the map
+    _broadcastChannel!.onBroadcast(
+      event: 'location_update',
+      callback: (response) {
+        final data = response['payload'] as Map<String, dynamic>? ?? response;
+        final userId = data['user_id'] as String?;
+        // Only process our own broadcasts through this callback
+        final uid = _client.auth.currentUser?.id;
+        if (userId == uid) {
+          debugPrint('📡 LOCATION: received self-broadcast');
+          _handleSelfLocationUpdate(data);
+        }
+      },
+    );
+    _broadcastChannel!.subscribe();
+
     // Get initial position first so we don't wait for movement
     try {
       _lastPosition = await Geolocator.getCurrentPosition(
@@ -135,11 +217,9 @@ class LocationService {
       },
     );
 
-    // Start broadcast timer — every 15 seconds
-    _broadcastTimer = Timer.periodic(
-      const Duration(seconds: _broadcastIntervalSeconds),
-      (_) => _broadcastLocation(),
-    );
+    // Start broadcast timer based on current app state
+    _isBackground = false;
+    _restartBroadcastTimer();
 
     // Start DB route logging timer — every 30 seconds
     _routeTimer = Timer.periodic(
@@ -150,12 +230,18 @@ class LocationService {
     // Start battery cache timer
     _startBatteryTimer();
 
-    // Create ONE channel instance used for both send and receive
-    _broadcastChannel = _client.channel('room:$roomId:locations');
-    _broadcastChannel!.subscribe();
+    // Save active room to persistent storage for app restart recovery
+    _saveActiveRoom(roomId, displayName, avatarUrl);
 
-    // Broadcast immediately on start
+    // Broadcast immediately on start (now channel is ready)
     await _broadcastLocation(force: true);
+  }
+
+  // ── Handle self-location update for local callbacks ───────────────────────
+  void _handleSelfLocationUpdate(Map<String, dynamic> payload) {
+    for (final cb in _selfUpdateCallbacks) {
+      cb(payload);
+    }
   }
 
   // ── 3. Stop tracking ──────────────────────────────────────────────────────
@@ -185,6 +271,9 @@ class LocationService {
 
     // Clear self-update listeners
     _selfUpdateCallbacks.clear();
+
+    // Clear persisted active room
+    _clearActiveRoom();
 
     // Stop foreground service
     await ForegroundLocationService.stopService();
@@ -235,6 +324,39 @@ class LocationService {
   Future<void> _appendRoutePoint() async {
     if (_isPaused || _lastPosition == null || _activeRoomId == null) return;
     
+    final point = {
+      'roomId': _activeRoomId!,
+      'latitude': _lastPosition!.latitude,
+      'longitude': _lastPosition!.longitude,
+      'isSos': _isSos,
+    };
+
+    if (!_connectivityService.isConnected) {
+      if (_offlineRouteQueue.length >= _maxQueueSize) {
+        _offlineRouteQueue.removeFirst();
+      }
+      _offlineRouteQueue.addLast(point);
+      _saveOfflineRouteQueue();
+      debugPrint('📦 ROUTE: queued offline (${_offlineRouteQueue.length} items)');
+      return;
+    }
+
+    // Connected: flush offline queue first
+    if (_offlineRouteQueue.isNotEmpty) {
+      debugPrint('📤 ROUTE: batch syncing ${_offlineRouteQueue.length} offline points');
+      while (_offlineRouteQueue.isNotEmpty) {
+        final p = _offlineRouteQueue.first;
+        await _routeRepository.appendPoint(
+          roomId: p['roomId'],
+          latitude: p['latitude'],
+          longitude: p['longitude'],
+          isSos: p['isSos'],
+        );
+        _offlineRouteQueue.removeFirst();
+        _saveOfflineRouteQueue();
+      }
+    }
+
     await _routeRepository.appendPoint(
       roomId: _activeRoomId!,
       latitude: _lastPosition!.latitude,
@@ -294,10 +416,22 @@ class LocationService {
       return;
     }
 
-    // Online — flush queue first (send only latest point)
+    // Online — flush queue first
     if (_offlineQueue.isNotEmpty) {
-      debugPrint('📤 LOCATION: flushing offline queue → sending latest point');
-      _offlineQueue.clear(); // discard old points, send only current
+      debugPrint('📤 LOCATION: flushing broadcast offline queue → syncing ${_offlineQueue.length} points');
+      while (_offlineQueue.isNotEmpty) {
+        final p = _offlineQueue.removeFirst();
+        if (_broadcastChannel != null) {
+          try {
+            await _broadcastChannel!.sendBroadcastMessage(
+              event: 'location_update',
+              payload: p,
+            );
+          } catch (e) {
+            debugPrint('⚠️ LOCATION: failed to send queued broadcast → $e');
+          }
+        }
+      }
     }
 
     try {
@@ -323,33 +457,29 @@ class LocationService {
 
   // ── 6. Cache last location to Hive ────────────────────────────────────────
   void _cacheLastLocation(Position position) {
-    try {
-      final box = Hive.box(_locationCacheBox);
-      box.put('last_lat', position.latitude);
-      box.put('last_lng', position.longitude);
-      box.put('last_accuracy', position.accuracy);
-      box.put('last_timestamp', DateTime.now().toUtc().toIso8601String());
-    } catch (e) {
-      debugPrint('⚠️ LOCATION: cache write failed → $e');
-    }
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return;
+
+    final data = {
+      'latitude': position.latitude,
+      'longitude': position.longitude,
+      'accuracy': position.accuracy,
+      'timestamp': DateTime.now().toUtc().toIso8601String(),
+    };
+
+    HiveService.cacheLocation(uid, data);
   }
 
   // ── 7. Get cached location ────────────────────────────────────────────────
   Map<String, dynamic>? getCachedLocation() {
-    try {
-      final box = Hive.box(_locationCacheBox);
-      final lat = box.get('last_lat');
-      final lng = box.get('last_lng');
-      if (lat == null || lng == null) return null;
-      return {
-        'latitude': lat,
-        'longitude': lng,
-        'accuracy': box.get('last_accuracy', defaultValue: 0.0),
-        'timestamp': box.get('last_timestamp'),
-      };
-    } catch (e) {
-      return null;
-    }
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return null;
+    return HiveService.getCachedLocation(uid);
+  }
+
+  /// Get cached location for any member
+  Map<String, dynamic>? getCachedMemberLocation(String userId) {
+    return HiveService.getCachedLocation(userId);
   }
 
   // ── 8. Subscribe to other members' locations ─────────────────────────────
@@ -362,20 +492,41 @@ class LocationService {
     // Register this subscriber for self-broadcast delivery
     _selfUpdateCallbacks.add(onLocationUpdate);
 
-    final channel = _broadcastChannel ?? _client.channel('room:$roomId:locations');
-    
+    // Use existing broadcast channel if available, otherwise create new one
+    RealtimeChannel channel;
+    if (_broadcastChannel != null) {
+      channel = _broadcastChannel!;
+    } else {
+      // Create a new channel for receiving other members' locations
+      channel = _client.channel('room:$roomId:locations');
+      channel.subscribe();
+    }
+
+    // Remove any existing broadcast listener to avoid duplicates, then add new one
+    // We need to listen to ALL location updates (from other members AND ourselves)
     channel.onBroadcast(
       event: 'location_update',
       callback: (response) {
         final data = response['payload'] as Map<String, dynamic>? ?? response;
-        debugPrint('📡 LOCATION: received update from ${data['user_id']}');
-        onLocationUpdate(data);
+        final userId = data['user_id'] as String?;
+        final uid = _client.auth.currentUser?.id;
+
+        // Only notify about other members' locations through this callback
+        // Self-location is handled via _selfUpdateCallbacks to avoid duplicates
+        if (userId != uid) {
+          debugPrint('📡 LOCATION: received update from $userId');
+          // Cache member location to Hive as per TRD
+          if (userId != null) {
+            HiveService.cacheLocation(userId, data);
+          }
+          onLocationUpdate(data);
+        } else {
+          // This is our own broadcast - process via self callbacks
+          debugPrint('📡 LOCATION: received self-broadcast via subscription');
+          _handleSelfLocationUpdate(data);
+        }
       },
     );
-
-    if (_broadcastChannel == null) {
-      channel.subscribe();
-    }
 
     return channel;
   }
@@ -393,4 +544,62 @@ class LocationService {
   bool get isTracking => _activeRoomId != null;
   String? get activeRoomId => _activeRoomId;
   Position? get lastPosition => _lastPosition;
+
+  // ── 10. Save active room to persistent storage ───────────────────────────
+  void _saveActiveRoom(String roomId, String? displayName, String? avatarUrl) {
+    try {
+      final box = Hive.box(_activeRoomBox);
+      box.put('room_id', roomId);
+      box.put('display_name', displayName);
+      box.put('avatar_url', avatarUrl);
+      box.put('saved_at', DateTime.now().toUtc().toIso8601String());
+      debugPrint('💾 LOCATION: saved active room $roomId to storage');
+    } catch (e) {
+      debugPrint('⚠️ LOCATION: failed to save active room → $e');
+    }
+  }
+
+  // ── 11. Clear saved active room ───────────────────────────────────────────
+  void _clearActiveRoom() {
+    try {
+      final box = Hive.box(_activeRoomBox);
+      box.clear();
+      debugPrint('💾 LOCATION: cleared active room from storage');
+    } catch (e) {
+      debugPrint('⚠️ LOCATION: failed to clear active room → $e');
+    }
+  }
+
+  // ── 12. Get persisted active room info for restoration ───────────────────
+  Map<String, dynamic>? getPersistedActiveRoom() {
+    try {
+      final box = Hive.box(_activeRoomBox);
+      final roomId = box.get('room_id') as String?;
+      if (roomId == null) return null;
+
+      // Check if saved recently (within last 4 hours) - room may still be active
+      final savedAt = box.get('saved_at');
+      if (savedAt != null) {
+        final savedTime = DateTime.tryParse(savedAt as String);
+        if (savedTime != null) {
+          final hoursSince = DateTime.now().difference(savedTime).inHours;
+          if (hoursSince > 4) {
+            // Room session likely expired, clear it
+            _clearActiveRoom();
+            return null;
+          }
+        }
+      }
+
+      return {
+        'room_id': roomId,
+        'display_name': box.get('display_name'),
+        'avatar_url': box.get('avatar_url'),
+        'saved_at': savedAt,
+      };
+    } catch (e) {
+      debugPrint('⚠️ LOCATION: failed to get persisted room → $e');
+      return null;
+    }
+  }
 }

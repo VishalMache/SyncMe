@@ -40,22 +40,18 @@ class LoginScreen extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // App icon
-                        Container(
-                          width: 72,
-                          height: 72,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: AppRadii.borderL,
-                          ),
-                          child: const Icon(
-                            Icons.location_on_rounded,
-                            color: Colors.white,
-                            size: AppSizes.iconXL,
+                        // App logo
+                        SizedBox(
+                          width: 80,
+                          height: 80,
+                          child: Image.asset(
+                            'assets/images/logo.png',
+                            fit: BoxFit.contain,
                           ),
                         ),
                         const SizedBox(height: AppSizes.spacingM),
                         Text(
-                          'SyncUp',
+                          'SyncMe',
                           style: AppTextStyles.displayLarge.copyWith(fontSize: 28),
                         ),
                         const SizedBox(height: AppSizes.spacingXS),
@@ -111,7 +107,7 @@ class LoginScreen extends StatelessWidget {
                     const SizedBox(height: AppSizes.spacingXL),
 
                     Text(
-                      'Welcome to SyncUp',
+                      'Welcome to SyncMe',
                       style: AppTextStyles.headlineMedium,
                     ),
                     const SizedBox(height: AppSizes.spacingXS),

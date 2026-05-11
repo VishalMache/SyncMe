@@ -154,6 +154,15 @@ class AppRouter {
             return CreateRoomScreen(groupId: groupId);
           },
         ),
+        // Generic entry point: smartly routes to lobby (handles pending/active/ended)
+        GoRoute(
+          path: '/room/:roomId',
+          name: 'room',
+          builder: (context, state) {
+            final roomId = state.pathParameters['roomId']!;
+            return RoomLobbyScreen(roomId: roomId);
+          },
+        ),
         GoRoute(
           path: '/room/:roomId/lobby',
           name: 'room-lobby',

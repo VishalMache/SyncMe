@@ -213,7 +213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const Icon(Icons.landscape_rounded, color: AppColors.primary, size: 16),
                         const SizedBox(width: 6),
                         Text(
-                          'Powered by SyncUp',
+                          'Powered by SyncMe',
                           style: TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 12,

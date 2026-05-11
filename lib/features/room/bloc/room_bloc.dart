@@ -91,6 +91,10 @@ class GroupRoomsLoadRequested extends RoomEvent {
   List<Object?> get props => [groupId];
 }
 
+class MyRecentRoomsLoadRequested extends RoomEvent {
+  const MyRecentRoomsLoadRequested();
+}
+
 // Internal events from realtime
 class _RoomUpdated extends RoomEvent {
   final RoomModel room;
@@ -147,6 +151,13 @@ class GroupRoomsLoaded extends RoomState {
   List<Object?> get props => [rooms];
 }
 
+class MyRecentRoomsLoaded extends RoomState {
+  final List<RoomModel> rooms;
+  const MyRecentRoomsLoaded(this.rooms);
+  @override
+  List<Object?> get props => [rooms];
+}
+
 class RoomEnded extends RoomState {
   final RoomModel room;
   const RoomEnded(this.room);
@@ -179,6 +190,7 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     on<RoomSubscribeRequested>(_onRoomSubscribeRequested);
     on<RoomUnsubscribeRequested>(_onRoomUnsubscribeRequested);
     on<GroupRoomsLoadRequested>(_onGroupRoomsLoadRequested);
+    on<MyRecentRoomsLoadRequested>(_onMyRecentRoomsLoadRequested);
     on<_RoomUpdated>(_onRoomUpdated);
     on<_RoomMembersUpdated>(_onRoomMembersUpdated);
     on<RoomDeleteRequested>(_onRoomDeleteRequested);
@@ -333,6 +345,19 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
       emit(GroupRoomsLoaded(rooms));
     } catch (e) {
       emit(RoomError(e.toString()));
+    }
+  }
+
+  Future<void> _onMyRecentRoomsLoadRequested(
+    MyRecentRoomsLoadRequested event,
+    Emitter<RoomState> emit,
+  ) async {
+    try {
+      final rooms = await _roomRepository.getMyRecentRooms();
+      emit(MyRecentRoomsLoaded(rooms));
+    } catch (e) {
+      debugPrint('❌ ROOM: my recent rooms failed → $e');
+      emit(MyRecentRoomsLoaded(const []));
     }
   }
 

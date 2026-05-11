@@ -76,6 +76,28 @@ class RoomRepository {
     return response.map<RoomModel>((r) => RoomModel.fromJson(r)).toList();
   }
 
+  // ── 5. Get recent rooms for the current user ─────────────────────────────
+  Future<List<RoomModel>> getMyRecentRooms({int limit = 5}) async {
+    final response = await _client
+        .from('room_members')
+        .select('rooms(*)')
+        .eq('user_id', _uid)
+        .isFilter('left_at', null)
+        .order('joined_at', ascending: false)
+        .limit(limit);
+
+    final rooms = <RoomModel>[];
+    for (final row in response) {
+      final roomData = row['rooms'] as Map<String, dynamic>?;
+      if (roomData != null) {
+        try {
+          rooms.add(RoomModel.fromJson(roomData));
+        } catch (_) {}
+      }
+    }
+    return rooms;
+  }
+
   DateTime? _lastJoinAttempt;
   static const Duration _joinCooldown = Duration(seconds: 3);
 

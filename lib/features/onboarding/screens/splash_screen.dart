@@ -128,24 +128,27 @@ class _SplashScreenState extends State<SplashScreen>
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // App icon
-                          Container(
-                            width: 88,
-                            height: 88,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFF8A65),
-                              borderRadius: BorderRadius.circular(20),
+                          // App icon with pulse effect
+                          ScaleTransition(
+                            scale: Tween<double>(begin: 1.0, end: 1.15).animate(
+                              CurvedAnimation(
+                                parent: _controller,
+                                curve: const Interval(0.6, 1.0, curve: Curves.easeInOut),
+                              ),
                             ),
-                            child: const Icon(
-                              Icons.location_on_rounded,
-                              color: Colors.white,
-                              size: 48,
+                            child: SizedBox(
+                              width: 120,
+                              height: 120,
+                              child: Image.asset(
+                                'assets/images/logo.png',
+                                fit: BoxFit.contain,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 20),
                           // App name
                           const Text(
-                            'SyncUp',
+                            'SyncMe',
                             style: TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 36,

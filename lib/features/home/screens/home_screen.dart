@@ -1,6 +1,9 @@
 // lib/features/home/screens/home_screen.dart
 import 'dart:math' as math;
 import 'dart:ui';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -17,6 +20,7 @@ import '../../../core/constants/app_sizes.dart';
 import '../../../core/constants/app_radii.dart';
 import '../../../core/widgets/app_inputs.dart';
 import '../../../core/widgets/app_buttons.dart';
+import '../../../core/widgets/empty_state.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,34 +33,117 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   late AnimationController _headerParallaxController;
   late AnimationController _bellController;
   int _currentIndex = 0;
-  int _quoteIndex = 0;
   bool _hasAlert = true;
+  List<RoomModel> _recentRooms = [];
+  String _currentQuote = '"Mountains are calling — go!"';
 
-  static const _quotes = [
-    '"Your group is summiting in 2 hours."',
-    '💧 Tip: Check hydration every 30 mins.',
-    '🧭 Tip: Always share your route plan.',
-    '🌄 "Mountains are calling — go!"',
-    '⚡ Tip: Rest 10 min every hour on ascent.',
-  ];
+  String _altitude = '-- m';
+  String _coordinates = '--, --';
+  String _temperature = '--°C';
+  String _sunInfo = 'Sunset in --h --m';
+  bool _isLoadingWeather = false;
 
-  static const _altTemp = '⛰️ 1,240m  •  🌤️ 18°C';
+  Future<void> _fetchWeatherAndLocation() async {
+    if (_isLoadingWeather) return;
+    setState(() => _isLoadingWeather = true);
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) throw Exception('Location disabled');
 
-  String _getSunInfo() {
-    final now = DateTime.now();
-    // Approximate sunset at 18:30 local time
-    final sunset = DateTime(now.year, now.month, now.day, 18, 30);
-    final diff = sunset.difference(now);
-    if (diff.isNegative) {
-      final sunrise = DateTime(now.year, now.month, now.day + 1, 6, 10);
-      final d2 = sunrise.difference(now);
-      final h = d2.inHours;
-      final m = d2.inMinutes % 60;
-      return '🌅 Sunrise in ${h}h ${m}m';
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) throw Exception('Permission denied');
+      }
+      if (permission == LocationPermission.deniedForever) throw Exception('Permission permanently denied');
+
+      Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.low);
+      
+      setState(() {
+        _altitude = '${position.altitude.round()}m';
+        _coordinates = '${position.latitude.toStringAsFixed(3)}, ${position.longitude.toStringAsFixed(3)}';
+      });
+
+      final url = Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=${position.latitude}&longitude=${position.longitude}&current=temperature_2m&daily=sunrise,sunset&timezone=auto');
+      final response = await http.get(url).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final temp = data['current']['temperature_2m'].round();
+        
+        final todaySunriseStr = data['daily']['sunrise'][0];
+        final todaySunsetStr = data['daily']['sunset'][0];
+        final tomorrowSunriseStr = data['daily']['sunrise'][1];
+        
+        final now = DateTime.now();
+        final sunrise = DateTime.parse(todaySunriseStr);
+        final sunset = DateTime.parse(todaySunsetStr);
+        final tomorrowSunrise = DateTime.parse(tomorrowSunriseStr);
+        
+        String newSunInfo = '';
+        if (now.isBefore(sunrise)) {
+          final diff = sunrise.difference(now);
+          newSunInfo = 'Sunrise in ${diff.inHours}h ${diff.inMinutes % 60}m';
+        } else if (now.isBefore(sunset)) {
+          final diff = sunset.difference(now);
+          newSunInfo = 'Sunset in ${diff.inHours}h ${diff.inMinutes % 60}m';
+        } else {
+          final diff = tomorrowSunrise.difference(now);
+          newSunInfo = 'Sunrise in ${diff.inHours}h ${diff.inMinutes % 60}m';
+        }
+
+        setState(() {
+          _temperature = '$temp°C';
+          _sunInfo = newSunInfo;
+        });
+      }
+    } catch (e) {
+      debugPrint('Weather fetch error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingWeather = false);
+      }
     }
-    final h = diff.inHours;
-    final m = diff.inMinutes % 60;
-    return '🌇 Sunset in ${h}h ${m}m';
+  }
+
+  Future<void> _fetchQuote() async {
+    try {
+      final url = Uri.parse('https://zenquotes.io/api/random');
+      final response = await http.get(url).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data is List && data.isNotEmpty) {
+          setState(() {
+            _currentQuote = '"${data[0]['q']}" — ${data[0]['a']}';
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Quote fetch error: $e');
+    }
+  }
+
+  Widget _buildInfoChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white, size: 14),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: AppTextStyles.labelSmall.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -75,6 +162,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
     context.read<GroupBloc>().add(const GroupsLoadRequested());
+    context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
+    _fetchWeatherAndLocation();
+    _fetchQuote();
   }
 
   @override
@@ -88,12 +178,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _onBottomNavTapped(int index) async {
     if (index == _currentIndex) return;
     if (index == 1) {
-      context.push('/home'); // Map placeholder
+      context.push('/chat');
     } else if (index == 2) {
-      context.push('/settings'); // Chat placeholder
+      context.push('/settings');
     } else if (index == 3) {
       await context.push('/profile');
-      if (mounted) context.read<GroupBloc>().add(const GroupsLoadRequested());
+      if (mounted) {
+        context.read<GroupBloc>().add(const GroupsLoadRequested());
+        context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
+      }
     }
   }
 
@@ -116,12 +209,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         listeners: [
           BlocListener<RoomBloc, RoomState>(
             listener: (context, state) {
-              if (state is RoomJoined) {
+              if (state is MyRecentRoomsLoaded) {
+                setState(() => _recentRooms = state.rooms);
+              } else if (state is RoomJoined) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Joined room successfully!')),
                 );
-                context.push('/room/${state.room.id}/lobby').then((_) {
-                  if (context.mounted) context.read<GroupBloc>().add(const GroupsLoadRequested());
+                context.push('/room/${state.room.id}').then((_) {
+                  if (context.mounted) {
+                    context.read<GroupBloc>().add(const GroupsLoadRequested());
+                    context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
+                  }
                 });
               } else if (state is RoomError) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -169,8 +267,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 onRefresh: () async {
                   context.read<GroupBloc>().add(const GroupsLoadRequested());
                   context.read<ProfileBloc>().add(const ProfileLoadRequested());
-                  // Add a short artificial delay to make the loader feel natural
-                  await Future.delayed(const Duration(milliseconds: 1200));
+                  await Future.wait([
+                    _fetchWeatherAndLocation(),
+                    _fetchQuote(),
+                  ]);
                 },
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -263,14 +363,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
         // ── Main content ──
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Row 1 – Greeting + avatar cluster
+              // Combined Top Row: Greeting (Left) and Profile/Notification (Right)
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Greeting section
                   Expanded(
                     child: BlocBuilder<ProfileBloc, ProfileState>(
                       builder: (context, state) {
@@ -280,97 +382,85 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text.rich(
-                              TextSpan(children: [
-                                TextSpan(
-                                  text: '${_getGreeting()}, ',
-                                  style: AppTextStyles.displayMedium.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 22,
-                                    fontStyle: FontStyle.italic,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: name,
-                                  style: AppTextStyles.displayMedium.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 22,
-                                    fontStyle: FontStyle.italic,
-                                  ),
-                                ),
-                              ]),
+                            Text(
+                              '${_getGreeting()},',
+                              style: AppTextStyles.bodyMedium.copyWith(
+                                color: Colors.white.withOpacity(0.9),
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            Text(
+                              name,
+                              style: AppTextStyles.displayMedium.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 32,
+                                letterSpacing: -0.5,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              'TrekSync',
-                              style: AppTextStyles.bodySmall.copyWith(
-                                color: Colors.white.withOpacity(0.8),
-                                fontWeight: FontWeight.w500,
-                              ),
                             ),
                           ],
                         );
                       },
                     ),
                   ),
+                  
                   const SizedBox(width: 12),
-                  // Avatar + notification bell + active badge
+
+                  // Avatar + Notification Bell section
                   BlocBuilder<ProfileBloc, ProfileState>(
                     builder: (context, state) {
                       String? avatarUrl;
                       if (state is ProfileLoaded) avatarUrl = state.user.avatarUrl;
                       if (state is ProfileUpdating) avatarUrl = state.user.avatarUrl;
-                      return Stack(
-                        clipBehavior: Clip.none,
+                      
+                      return Row(
                         children: [
                           // Notification bell
-                          Positioned(
-                            top: -4, left: -22,
-                            child: AnimatedBuilder(
-                              animation: _bellController,
-                              builder: (_, __) => Transform.rotate(
-                                angle: _hasAlert
-                                    ? (math.sin(_bellController.value * math.pi * 2)) * 0.3
-                                    : 0,
-                                child: GestureDetector(
-                                  onTap: () => setState(() => _hasAlert = false),
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Icon(
-                                        Icons.notifications_rounded,
-                                        color: _hasAlert
-                                            ? Colors.white
-                                            : Colors.white.withOpacity(0.6),
-                                        size: 22,
-                                      ),
-                                      if (_hasAlert)
-                                        Positioned(
-                                          top: -2, right: -2,
-                                          child: Container(
-                                            width: 8, height: 8,
-                                            decoration: BoxDecoration(
-                                              color: Colors.redAccent,
-                                              shape: BoxShape.circle,
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: Colors.red.withOpacity(0.5),
-                                                  blurRadius: 4,
-                                                ),
-                                              ],
-                                            ),
+                          AnimatedBuilder(
+                            animation: _bellController,
+                            builder: (_, __) => Transform.rotate(
+                              angle: _hasAlert
+                                  ? (math.sin(_bellController.value * math.pi * 2)) * 0.3
+                                  : 0,
+                              child: GestureDetector(
+                                onTap: () => setState(() => _hasAlert = false),
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Icon(
+                                      Icons.notifications_rounded,
+                                      color: _hasAlert
+                                          ? Colors.white
+                                          : Colors.white.withOpacity(0.6),
+                                      size: 26,
+                                    ),
+                                    if (_hasAlert)
+                                      Positioned(
+                                        top: -2, right: -2,
+                                        child: Container(
+                                          width: 9, height: 9,
+                                          decoration: BoxDecoration(
+                                            color: Colors.redAccent,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(color: const Color(0xFFFF7A45), width: 1.5),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.red.withOpacity(0.5),
+                                                blurRadius: 4,
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                    ],
-                                  ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
+                          const SizedBox(width: 16),
                           // Avatar circle
                           GestureDetector(
                             onTap: () async {
@@ -378,51 +468,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               if (context.mounted) context.read<GroupBloc>().add(const GroupsLoadRequested());
                             },
                             child: Container(
-                              width: 50, height: 50,
+                              width: 46, height: 46,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 2.5),
+                                border: Border.all(color: Colors.white, width: 2),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.12),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
                               ),
                               child: ClipOval(
                                 child: avatarUrl != null
-                                    ? Image.network(avatarUrl, fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) => _defaultAvatar())
+                                    ? Image.network(
+                                        avatarUrl, 
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => _defaultAvatar(),
+                                      )
                                     : _defaultAvatar(),
-                              ),
-                            ),
-                          ),
-                          // Active members pill
-                          Positioned(
-                            bottom: -6, right: -4,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF2ECC71),
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: [
-                                  BoxShadow(color: Colors.green.withOpacity(0.4), blurRadius: 6),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 5, height: 5,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.white,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 3),
-                                  const Text(
-                                    '4',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
                               ),
                             ),
                           ),
@@ -432,50 +497,53 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                 ],
               ),
+              
               const SizedBox(height: 10),
-              // Row 2 – Environmental data strip
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _EnvChip(label: _altTemp),
-                    const SizedBox(width: 8),
-                    _EnvChip(label: _getSunInfo()),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              // Row 3 – Tappable motivational quote
-              GestureDetector(
-                onTap: () => setState(() => _quoteIndex = (_quoteIndex + 1) % _quotes.length),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2), // Translucent white overlay
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
+              
+              // Information List (Weather, Location, Quote)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Expanded(
-                        child: Text(
-                          _quotes[_quoteIndex],
-                          style: AppTextStyles.bodySmall.copyWith(
-                            color: Colors.white.withOpacity(0.9),
-                            fontWeight: FontWeight.w500,
-                            fontSize: 11,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(Icons.refresh_rounded,
-                          size: 14, color: Colors.white.withOpacity(0.7)),
+                      _buildInfoChip(Icons.my_location_rounded, _coordinates),
+                      const SizedBox(width: 8),
+                      _buildInfoChip(Icons.terrain_rounded, _altitude),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _buildInfoChip(Icons.wb_sunny_rounded, _temperature),
+                      const SizedBox(width: 8),
+                      _buildInfoChip(Icons.wb_twilight_rounded, _sunInfo),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Tappable Quote
+                  GestureDetector(
+                    onTap: () => _fetchQuote(),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.format_quote_rounded, color: Colors.white70, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _currentQuote,
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: Colors.white.withOpacity(0.9),
+                              fontWeight: FontWeight.w500,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
             ],
           ),
         ),
@@ -526,9 +594,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)],
                 ),
                 borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: const Color(0xFFD84315), width: 1.5), // Dark orange border
                 boxShadow: [
-                  BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 3)),
+                  BoxShadow(color: Colors.black.withOpacity(0.5), blurRadius: 20, offset: const Offset(0, 8)),
                 ],
               ),
               child: Row(
@@ -575,12 +642,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 end: Alignment.centerRight,
               ),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFD84315), width: 1.5), // Dark orange border
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.primary.withOpacity(0.3),
-                  blurRadius: 15,
-                  offset: const Offset(0, 5),
+                  color: Colors.black.withOpacity(0.5),
+                  blurRadius: 25,
+                  offset: const Offset(0, 10),
                 ),
               ],
             ),
@@ -615,13 +681,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 color: Colors.white.withOpacity(0.9),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(color: Colors.white, width: 1.5),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.05),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -667,13 +726,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 color: Colors.white.withOpacity(0.9),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(color: Colors.white, width: 1.5),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.05),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
                               ),
                               child: Text(
                                 'Join',
@@ -723,7 +775,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           BlocBuilder<GroupBloc, GroupState>(
             buildWhen: (previous, current) => ModalRoute.of(context)?.isCurrent == true,
             builder: (context, state) {
-              if (state is GroupLoading) return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+              if (state is GroupLoading) return const SizedBox(height: 85, child: Center(child: CircularProgressIndicator(color: AppColors.primary)));
               if (state is GroupsLoaded && state.groups.isNotEmpty) {
                 return SizedBox(
                   height: 85,
@@ -751,11 +803,34 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                 );
               }
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text('No groups yet', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
-                ),
+              return Row(
+                children: [
+                  ...List.generate(3, (i) => Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Container(
+                      width: 56, height: 56,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.grey.withOpacity(0.1),
+                      ),
+                      child: Icon(Icons.person_add_alt_1_rounded, color: Colors.grey.withOpacity(0.3), size: 24),
+                    ),
+                  )),
+                  GestureDetector(
+                    onTap: () => context.push('/group/create'),
+                    child: Container(
+                      width: 56, height: 56,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)]),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: const Color(0xFFFF8A65).withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4)),
+                        ],
+                      ),
+                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 32),
+                    ),
+                  ),
+                ],
               );
             },
           ),
@@ -778,32 +853,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ],
           ),
           const SizedBox(height: 14),
-          BlocBuilder<GroupBloc, GroupState>(
-            buildWhen: (previous, current) => ModalRoute.of(context)?.isCurrent == true,
-            builder: (context, state) {
-              if (state is GroupsLoaded && state.groups.isNotEmpty) {
-                final rooms = state.groups.take(3).toList();
-                return Column(
-                  children: rooms.map((g) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _RecentRoomCard(group: g),
-                  )).toList(),
-                );
-              }
-              return Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: Column(
-                    children: [
-                      Icon(Icons.explore_off_rounded, size: 48, color: AppColors.onSurfaceMuted.withOpacity(0.4)),
-                      const SizedBox(height: 8),
-                      Text('No recent rooms', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
+          if (_recentRooms.isNotEmpty)
+            Column(
+              children: _recentRooms.take(3).map((r) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _RecentRoomCard(room: r, onReturn: () {
+                  if (mounted) context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
+                }),
+              )).toList(),
+            )
+          else
+            GestureDetector(
+              onTap: () => _showJoinSheet(context),
+              child: _GhostRoomCard(),
+            ),
         ],
       ),
     );
@@ -829,8 +892,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           unselectedLabelStyle: AppTextStyles.labelSmall,
           items: const [
             BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Home'),
-            BottomNavigationBarItem(icon: Icon(Icons.map_rounded), label: 'Map'),
             BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_rounded), label: 'Chat'),
+            BottomNavigationBarItem(icon: Icon(Icons.settings_rounded), label: 'Settings'),
             BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'Profile'),
           ],
         ),
@@ -847,28 +910,42 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       builder: (_) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-          decoration: const BoxDecoration(color: AppColors.surface, borderRadius: AppRadii.borderL),
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 30, offset: const Offset(0, 10)),
+            ],
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(margin: const EdgeInsets.only(top: 12), width: 40, height: 4,
-                decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 16),
+              Container(width: 48, height: 5, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10))),
               Padding(
-                padding: const EdgeInsets.all(AppSizes.spacingXL),
+                padding: const EdgeInsets.all(32),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Join via Code', textAlign: TextAlign.center,
-                      style: AppTextStyles.headlineMedium.copyWith(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: AppSizes.spacingXL),
-                    _JoinOptionBox(icon: Icons.group_add_rounded, title: 'Join a Group',
-                      subtitle: 'Enter a group invite code', color: AppColors.primary,
-                      onTap: () { Navigator.pop(context); _showCodeInputDialog(context, isGroup: true); }),
-                    const SizedBox(height: AppSizes.spacingM),
-                    _JoinOptionBox(icon: Icons.meeting_room_rounded, title: 'Join a Room',
-                      subtitle: 'Enter a live tracking room code', color: AppColors.accent,
-                      onTap: () { Navigator.pop(context); _showCodeInputDialog(context, isGroup: false); }),
+                    Text('Join Expedition', textAlign: TextAlign.center,
+                      style: AppTextStyles.headlineMedium.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary)),
+                    const SizedBox(height: 32),
+                    _JoinOptionBox(
+                      icon: Icons.group_add_rounded, 
+                      title: 'Join a Group',
+                      subtitle: 'Enter a group invite code', 
+                      color: const Color(0xFFFF8A65),
+                      onTap: () { Navigator.pop(context); _showCodeInputDialog(context, isGroup: true); }
+                    ),
+                    const SizedBox(height: 16),
+                    _JoinOptionBox(
+                      icon: Icons.meeting_room_rounded, 
+                      title: 'Join a Room',
+                      subtitle: 'Enter a live tracking room code', 
+                      color: AppColors.primary,
+                      onTap: () { Navigator.pop(context); _showCodeInputDialog(context, isGroup: false); }
+                    ),
                   ],
                 ),
               ),
@@ -884,39 +961,90 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final formKey = GlobalKey<FormState>();
     showDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderL),
-        title: Text(isGroup ? 'Join Group' : 'Join Room', style: AppTextStyles.headlineMedium),
-        content: Form(
-          key: formKey,
-          child: AppTextField(
-            label: '', controller: controller,
-            hintText: isGroup ? 'ABC123' : 'XYZ789',
-            validator: isGroup ? Validators.validateInviteCode : Validators.validateRoomCode,
-            textCapitalization: TextCapitalization.characters, maxLength: 6,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 30, offset: const Offset(0, 10)),
+            ],
+          ),
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(isGroup ? Icons.group_add_rounded : Icons.meeting_room_rounded, color: AppColors.primary, size: 32),
+                ),
+                const SizedBox(height: 20),
+                Text(isGroup ? 'Join Group' : 'Join Room', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary)),
+                const SizedBox(height: 8),
+                Text(
+                  isGroup ? 'Enter the 6-character group invite code.' : 'Enter the 6-character room tracking code.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
+                ),
+                const SizedBox(height: 24),
+                AppTextField(
+                  label: 'Invite Code', 
+                  controller: controller,
+                  hintText: isGroup ? 'ABC123' : 'XYZ789',
+                  validator: isGroup ? Validators.validateInviteCode : Validators.validateRoomCode,
+                  textCapitalization: TextCapitalization.characters, 
+                  maxLength: 6,
+                ),
+                const SizedBox(height: 32),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: Text('Cancel', style: TextStyle(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.bold, fontSize: 16)),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          if (!formKey.currentState!.validate()) return;
+                          final code = controller.text.trim().toUpperCase();
+                          Navigator.pop(dialogContext);
+                          if (isGroup) {
+                            context.read<GroupBloc>().add(GroupJoinByCodeRequested(code));
+                          } else {
+                            context.read<RoomBloc>().add(RoomJoinByCodeRequested(code));
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)]),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(color: const Color(0xFFFF8A65).withOpacity(0.4), blurRadius: 10, offset: const Offset(0, 4)),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Text('Join', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.onSurfaceMuted))),
-          ElevatedButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) return;
-              final code = controller.text.trim().toUpperCase();
-              Navigator.pop(dialogContext);
-              if (isGroup) {
-                context.read<GroupBloc>().add(GroupJoinByCodeRequested(code));
-              } else {
-                context.read<RoomBloc>().add(RoomJoinByCodeRequested(code));
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.success,
-              shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderM),
-            ),
-            child: const Text('Join', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
       ),
     );
   }
@@ -961,15 +1089,18 @@ class _GroupMemberAvatar extends StatelessWidget {
 
 // ── RECENT ROOM CARD ──
 class _RecentRoomCard extends StatelessWidget {
-  final GroupModel group;
-  const _RecentRoomCard({required this.group});
+  final RoomModel room;
+  final VoidCallback? onReturn;
+  const _RecentRoomCard({required this.room, this.onReturn});
 
   @override
   Widget build(BuildContext context) {
+    final isActive = room.status == 'active';
+    final isPending = room.status == 'pending';
     return GestureDetector(
       onTap: () async {
-        await context.push('/group/${group.id}');
-        if (context.mounted) context.read<GroupBloc>().add(const GroupsLoadRequested());
+        await context.push('/room/${room.id}');
+        onReturn?.call();
       },
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -983,40 +1114,100 @@ class _RecentRoomCard extends StatelessWidget {
             Container(
               width: 56, height: 56,
               decoration: BoxDecoration(
-                color: const Color(0xFF2C8C7C),
+                color: isActive ? const Color(0xFF2C8C7C) : const Color(0xFF5A6A85),
                 borderRadius: BorderRadius.circular(12),
-                image: group.avatarUrl != null
-                    ? DecorationImage(image: NetworkImage(group.avatarUrl!), fit: BoxFit.cover)
-                    : null,
               ),
-              child: group.avatarUrl == null
-                  ? const Icon(Icons.terrain_rounded, color: Colors.white, size: 28)
-                  : null,
+              child: Icon(
+                isActive ? Icons.radio_button_checked_rounded : Icons.meeting_room_outlined,
+                color: Colors.white, size: 26,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(group.name,
+                  Text(room.name,
                     style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.bold),
                     maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 3),
-                  Text(group.description ?? 'Active expedition',
+                  Text(room.description ?? (isActive ? 'Live tracking session' : 'Trek session'),
                     style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted),
                     maxLines: 1, overflow: TextOverflow.ellipsis),
                 ],
               ),
             ),
-            Row(
-              children: [
-                Icon(Icons.terrain_rounded, color: AppColors.onSurfaceMuted.withOpacity(0.5), size: 20),
-                const SizedBox(width: 8),
-                Icon(Icons.location_on_rounded, color: AppColors.onSurfaceMuted.withOpacity(0.5), size: 20),
-              ],
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: isActive
+                    ? const Color(0xFF2ECC71).withOpacity(0.12)
+                    : isPending
+                        ? AppColors.primary.withOpacity(0.1)
+                        : Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                isActive ? 'Live' : isPending ? 'Pending' : 'Ended',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: isActive
+                      ? const Color(0xFF2ECC71)
+                      : isPending
+                          ? AppColors.primary
+                          : AppColors.onSurfaceMuted,
+                ),
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ── GHOST ROOM CARD ──
+class _GhostRoomCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.6),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.withOpacity(0.1), width: 1),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 56, height: 56,
+            decoration: BoxDecoration(
+              color: Colors.grey.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.meeting_room_outlined, color: Colors.grey.withOpacity(0.3), size: 26),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 120, height: 14,
+                  decoration: BoxDecoration(color: Colors.grey.withOpacity(0.15), borderRadius: BorderRadius.circular(4)),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: 180, height: 10,
+                  decoration: BoxDecoration(color: Colors.grey.withOpacity(0.08), borderRadius: BorderRadius.circular(4)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.arrow_forward_ios_rounded, color: Colors.grey.withOpacity(0.2), size: 14),
+        ],
       ),
     );
   }
@@ -1033,31 +1224,35 @@ class _JoinOptionBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: AppRadii.borderM,
       child: Container(
-        padding: const EdgeInsets.all(AppSizes.spacingM),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.surface,
-          border: Border.all(color: AppColors.border.withOpacity(0.5)),
-          borderRadius: AppRadii.borderM,
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 4, offset: const Offset(0, 2))],
+          color: Colors.white,
+          border: Border.all(color: Colors.grey.shade200),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+          ],
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(AppSizes.spacingM),
-              decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: AppRadii.borderM),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1), 
+                borderRadius: BorderRadius.circular(14)
+              ),
               child: Icon(icon, color: color, size: 28),
             ),
-            const SizedBox(width: AppSizes.spacingM),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 2),
+                  Text(title, style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w800, color: AppColors.secondary)),
+                  const SizedBox(height: 4),
                   Text(subtitle, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
                 ],
               ),
@@ -1106,31 +1301,7 @@ class _TopoPainter extends CustomPainter {
       oldDelegate.animationValue != animationValue;
 }
 
-// ── ENV CHIP ──
-class _EnvChip extends StatelessWidget {
-  final String label;
-  const _EnvChip({required this.label});
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.2), // Translucent white
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
-        ),
-      ),
-    );
-  }
-}
 
 // ── HEADER PARALLAX TOPO PAINTER ──
 class _HeaderTopoPainter extends CustomPainter {

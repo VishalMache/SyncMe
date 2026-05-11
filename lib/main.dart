@@ -56,5 +56,5 @@ Future<void> main() async {
     debugPrint('🔑 KEY LENGTH: ${SupabaseConstants.supabaseAnonKey.length}');
   }
 
-  runApp(const SyncUpApp());
+  runApp(const SyncMeApp());
 }

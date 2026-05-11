@@ -22,14 +22,14 @@ import 'features/sos/bloc/sos_bloc.dart';
 import 'features/chat/bloc/chat_bloc.dart';
 import 'features/chat/repository/chat_repository.dart';
 import 'core/services/deep_link_service.dart';
-class SyncUpApp extends StatefulWidget {
-  const SyncUpApp({super.key});
+class SyncMeApp extends StatefulWidget {
+  const SyncMeApp({super.key});
 
   @override
-  State<SyncUpApp> createState() => _SyncUpAppState();
+  State<SyncMeApp> createState() => _SyncMeAppState();
 }
 
-class _SyncUpAppState extends State<SyncUpApp> {
+class _SyncMeAppState extends State<SyncMeApp> {
   late final AuthRepository _authRepository;
   late final GroupRepository _groupRepository;
   late final RoomRepository _roomRepository;
@@ -150,7 +150,7 @@ class _SyncUpAppState extends State<SyncUpApp> {
         BlocProvider<SosBloc>.value(value: _sosBloc),
       ],
       child: MaterialApp.router(
-        title: 'SyncUp',
+        title: 'SyncMe',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         routerConfig: _router,

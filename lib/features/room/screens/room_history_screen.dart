@@ -13,6 +13,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/app_sizes.dart';
 import '../../../core/constants/app_radii.dart';
+import '../../../core/widgets/empty_state.dart';
 
 class RoomHistoryScreen extends StatefulWidget {
   final String roomId;
@@ -400,7 +401,11 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
           : _error.isNotEmpty
               ? Center(child: Text(_error))
               : _logs.isEmpty
-                  ? Center(child: Text('No route history found for this room.', style: AppTextStyles.bodyLarge))
+                  ? EmptyState(
+                      icon: Icons.history_toggle_off_rounded,
+                      title: 'No Route History',
+                      subtitle: 'Once this trek session concludes, you will see the full route and member statistics here.',
+                    )
                   : SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
                       padding: const EdgeInsets.all(AppSizes.spacingL),

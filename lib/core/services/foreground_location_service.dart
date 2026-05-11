@@ -8,8 +8,8 @@ class ForegroundLocationService {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'syncup_location_channel',
-        channelName: 'SyncUp Location',
-        channelDescription: 'SyncUp is sharing your location with the group.',
+        channelName: 'SyncMe Location',
+        channelDescription: 'SyncMe is sharing your location with the group.',
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
       ),

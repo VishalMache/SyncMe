@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Syncmeup</string>
+	<string>SyncMe</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>syncmeup</string>
+	<string>SyncMe</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -65,6 +65,33 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SyncUp needs access to your location to track your trek and share it with your group.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>SyncUp needs location access even in the background to ensure your group can see your position during long treks.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>SyncUp needs location access in the background to keep your trek path accurate.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SyncUp needs camera access to scan group invite QR codes.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>SyncUp needs photo library access so you can upload your profile avatar.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.syncup.app</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>
