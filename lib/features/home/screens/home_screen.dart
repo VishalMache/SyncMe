@@ -126,18 +126,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.15),
+        color: Colors.black.withOpacity(0.05),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white, size: 14),
+          Icon(icon, color: AppColors.secondary, size: 14),
           const SizedBox(width: 4),
           Text(
             label,
             style: AppTextStyles.labelSmall.copyWith(
-              color: Colors.white,
+              color: AppColors.secondary,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -316,8 +316,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     _buildLiveBanner(context),
                     const SizedBox(height: 12),
                     _buildNewRoomCard(context),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Divider(color: Colors.grey.withOpacity(0.2), thickness: 1, height: 1),
+                    ),
                     const SizedBox(height: 20),
                     _buildMyGroupSection(context),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Divider(color: Colors.grey.withOpacity(0.2), thickness: 1, height: 1),
+                    ),
                     const SizedBox(height: 20),
                     _buildRecentRoomsSection(context),
                     const SizedBox(height: 100),
@@ -385,7 +395,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             Text(
                               '${_getGreeting()},',
                               style: AppTextStyles.bodyMedium.copyWith(
-                                color: Colors.white.withOpacity(0.9),
+                                color: AppColors.secondary.withOpacity(0.8),
                                 fontWeight: FontWeight.w600,
                                 letterSpacing: 0.5,
                               ),
@@ -393,7 +403,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             Text(
                               name,
                               style: AppTextStyles.displayMedium.copyWith(
-                                color: Colors.white,
+                                color: AppColors.secondary,
                                 fontWeight: FontWeight.w900,
                                 fontSize: 32,
                                 letterSpacing: -0.5,
@@ -433,8 +443,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                     Icon(
                                       Icons.notifications_rounded,
                                       color: _hasAlert
-                                          ? Colors.white
-                                          : Colors.white.withOpacity(0.6),
+                                          ? AppColors.secondary
+                                          : AppColors.secondary.withOpacity(0.6),
                                       size: 26,
                                     ),
                                     if (_hasAlert)
@@ -471,7 +481,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               width: 46, height: 46,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 2),
+                                border: Border.all(color: AppColors.secondary.withOpacity(0.5), width: 2),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withOpacity(0.12),
@@ -526,13 +536,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.format_quote_rounded, color: Colors.white70, size: 18),
+                        const Icon(Icons.format_quote_rounded, color: AppColors.onSurfaceMuted, size: 18),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _currentQuote,
                             style: AppTextStyles.bodyMedium.copyWith(
-                              color: Colors.white.withOpacity(0.9),
+                              color: AppColors.secondary.withOpacity(0.8),
                               fontWeight: FontWeight.w500,
                               fontStyle: FontStyle.italic,
                             ),

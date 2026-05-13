@@ -25,8 +25,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+        kotlinOptions {
+            jvmTarget = "17"
+        }
     }
 
     defaultConfig {
@@ -41,12 +43,13 @@ android {
 
     signingConfigs {
         create("release") {
-            // After Day 41: Load from key.properties
-            // For now, these are placeholders
-            keyAlias = "syncup"
-            keyPassword = "PLACEHOLDER_PASSWORD_DO_NOT_COMMIT"
-            storeFile = file("syncup-release.keystore")
-            storePassword = "PLACEHOLDER_PASSWORD_DO_NOT_COMMIT"
+            val keystoreFile = file("syncup-release.keystore")
+            if (keystoreFile.exists()) {
+                keyAlias = "syncup"
+                keyPassword = "PLACEHOLDER_PASSWORD_DO_NOT_COMMIT"
+                storeFile = keystoreFile
+                storePassword = "PLACEHOLDER_PASSWORD_DO_NOT_COMMIT"
+            }
         }
     }
 

@@ -39,7 +39,14 @@
     public static ** valueOf(java.lang.String);
 }
 
-# Keep Parcelables
+# Parcelables
 -keepclassmembers class * implements android.os.Parcelable {
     static ** CREATOR;
 }
+
+# Play Core (fix R8 missing class errors)
+-dontwarn com.google.android.play.core.**
+-keep class com.google.android.play.core.** { *; }
+-keep interface com.google.android.play.core.** { *; }
+-dontwarn com.google.android.play.core.tasks.**
+-keep class com.google.android.play.core.tasks.** { *; }
