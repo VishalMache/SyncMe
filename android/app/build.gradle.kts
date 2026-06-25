@@ -26,8 +26,8 @@ android {
     }
 
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-        kotlinOptions {
-            jvmTarget = "17"
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
     }
 
@@ -46,9 +46,9 @@ android {
             val keystoreFile = file("syncup-release.keystore")
             if (keystoreFile.exists()) {
                 keyAlias = "syncup"
-                keyPassword = "PLACEHOLDER_PASSWORD_DO_NOT_COMMIT"
+                keyPassword = "syncup123"
                 storeFile = keystoreFile
-                storePassword = "PLACEHOLDER_PASSWORD_DO_NOT_COMMIT"
+                storePassword = "syncup123"
             }
         }
     }

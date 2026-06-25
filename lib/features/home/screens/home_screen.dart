@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../group/bloc/group_bloc.dart';
 import '../../group/model/group_model.dart';
 import '../../room/bloc/room_bloc.dart';
@@ -57,11 +58,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       }
       if (permission == LocationPermission.deniedForever) throw Exception('Permission permanently denied');
 
-      Position position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.low);
+      Position? position = await Geolocator.getLastKnownPosition();
+      if (position == null) {
+        position = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.low,
+          timeLimit: const Duration(seconds: 5),
+        );
+      }
       
       setState(() {
-        _altitude = '${position.altitude.round()}m';
-        _coordinates = '${position.latitude.toStringAsFixed(3)}, ${position.longitude.toStringAsFixed(3)}';
+        _altitude = '${position!.altitude.round()}m';
+        _coordinates = '${position!.latitude.toStringAsFixed(3)}, ${position!.longitude.toStringAsFixed(3)}';
       });
 
       final url = Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=${position.latitude}&longitude=${position.longitude}&current=temperature_2m&daily=sunrise,sunset&timezone=auto');
@@ -242,6 +249,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text(state.message), backgroundColor: AppColors.error),
                 );
+              } else if (state is GroupDeleted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Group deleted successfully!')),
+                );
+                context.read<GroupBloc>().add(const GroupsLoadRequested());
               }
             },
           ),
@@ -774,7 +786,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 onTap: () {
                   final state = context.read<GroupBloc>().state;
                   if (state is GroupsLoaded && state.groups.isNotEmpty) {
-                    context.push('/group/${state.groups.first.id}/members');
+                    _showManageGroupsSheet(context, state.groups);
+                  } else if (state is GroupsLoaded && state.groups.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('You have no groups to manage.')),
+                    );
                   }
                 },
                 child: Text('Manage', style: AppTextStyles.labelLarge.copyWith(color: AppColors.primary)),
@@ -1055,6 +1071,155 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  // ── MANAGE GROUPS SHEET ──
+  void _showManageGroupsSheet(BuildContext context, List<GroupModel> groups) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) {
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 30, offset: const Offset(0, 10))],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 16),
+                Container(width: 48, height: 5, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10))),
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Manage Groups', textAlign: TextAlign.center,
+                        style: AppTextStyles.headlineMedium.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary)),
+                      const SizedBox(height: 24),
+                      if (groups.isEmpty)
+                        Text('No groups found.', textAlign: TextAlign.center, style: AppTextStyles.bodyMedium)
+                      else
+                        ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: groups.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          itemBuilder: (itemContext, index) {
+                            final group = groups[index];
+                            final currentUid = Supabase.instance.client.auth.currentUser?.id;
+                            final isOwner = group.ownerId == currentUid;
+                            return Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade50,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: Colors.grey.shade200),
+                              ),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    backgroundColor: AppColors.primary.withOpacity(0.1),
+                                    backgroundImage: group.avatarUrl != null ? NetworkImage(group.avatarUrl!) : null,
+                                    child: group.avatarUrl == null
+                                        ? Text(group.name.substring(0, 1).toUpperCase(), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))
+                                        : null,
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(group.name, style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                        Text(isOwner ? 'Owner' : 'Member', style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted)),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isOwner)
+                                    IconButton(
+                                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                                      tooltip: 'Delete Group',
+                                      onPressed: () {
+                                        Navigator.pop(itemContext);
+                                        _confirmDeleteGroup(context, group);
+                                      },
+                                    )
+                                  else
+                                    IconButton(
+                                      icon: const Icon(Icons.exit_to_app_rounded, color: Colors.orange),
+                                      tooltip: 'Leave Group',
+                                      onPressed: () {
+                                        Navigator.pop(itemContext);
+                                        _confirmLeaveGroup(context, group);
+                                      },
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteGroup(BuildContext context, GroupModel group) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Group'),
+        content: Text('Are you sure you want to delete "${group.name}"? This action cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              context.read<GroupBloc>().add(GroupDeleteRequested(group.id));
+            },
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmLeaveGroup(BuildContext context, GroupModel group) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Leave Group'),
+        content: Text('Are you sure you want to leave "${group.name}"?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              final uid = Supabase.instance.client.auth.currentUser?.id;
+              if (uid != null) {
+                context.read<GroupBloc>().add(GroupMemberRemoveRequested(groupId: group.id, userId: uid));
+                Future.delayed(const Duration(milliseconds: 500), () {
+                  if (context.mounted) {
+                    context.read<GroupBloc>().add(const GroupsLoadRequested());
+                  }
+                });
+              }
+            },
+            child: const Text('Leave', style: TextStyle(color: Colors.orange)),
+          ),
+        ],
       ),
     );
   }

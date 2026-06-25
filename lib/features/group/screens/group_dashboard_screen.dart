@@ -103,6 +103,11 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> with Single
                 _isLoadingGroup = false;
                 _groupError = '';
               });
+            } else if (state is GroupDeleted && state.groupId == widget.groupId) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Group deleted successfully')),
+              );
+              context.go('/');
             } else if (state is GroupError) {
               setState(() {
                 _groupError = state.message;
@@ -265,7 +270,7 @@ class _GroupDashboard extends StatelessWidget {
             ),
             child: const Icon(Icons.settings_rounded, color: Colors.white, size: 20),
           ),
-          onPressed: () {}, // Future: Group Settings
+          onPressed: () => _showSettingsSheet(context),
         ),
         const SizedBox(width: 8),
       ],
@@ -486,6 +491,88 @@ class _GroupDashboard extends StatelessWidget {
             );
           },
           childCount: roomList.length,
+        ),
+      ),
+    );
+  }
+
+  void _showSettingsSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Handle
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text('Group Settings', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 24),
+            ListTile(
+              onTap: () async {
+                Navigator.pop(ctx);
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    shape: const RoundedRectangleBorder(borderRadius: AppRadii.borderL),
+                    backgroundColor: Colors.white,
+                    title: Text('Delete Group', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold, color: AppColors.error)),
+                    content: Text(
+                      'Are you sure you want to delete this group? All history, members, and rooms will be lost. This cannot be undone.',
+                      style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogCtx, false),
+                        child: const Text('Cancel', style: TextStyle(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.bold)),
+                      ),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => Navigator.pop(dialogCtx, true),
+                        child: const Text('Delete', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true && context.mounted) {
+                  context.read<GroupBloc>().add(GroupDeleteRequested(group.id));
+                }
+              },
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.error.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+              ),
+              title: Text(
+                'Delete Group',
+                style: AppTextStyles.labelLarge.copyWith(color: AppColors.error, fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                'Permanently remove this group',
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted),
+              ),
+            ),
+          ],
         ),
       ),
     );

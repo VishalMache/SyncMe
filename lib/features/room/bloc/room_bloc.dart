@@ -165,6 +165,13 @@ class RoomEnded extends RoomState {
   List<Object?> get props => [room];
 }
 
+class RoomLeftState extends RoomState {
+  final String roomId;
+  const RoomLeftState(this.roomId);
+  @override
+  List<Object?> get props => [roomId];
+}
+
 class RoomError extends RoomState {
   final String message;
   const RoomError(this.message);
@@ -274,9 +281,8 @@ class RoomBloc extends Bloc<RoomEvent, RoomState> {
     Emitter<RoomState> emit,
   ) async {
     try {
-      final room = await _roomRepository.getRoom(event.roomId);
       await _roomRepository.leaveRoom(event.roomId);
-      emit(RoomEnded(room));
+      emit(RoomLeftState(event.roomId));
     } catch (e) {
       emit(RoomError(e.toString()));
     }

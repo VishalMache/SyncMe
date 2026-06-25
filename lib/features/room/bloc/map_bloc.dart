@@ -58,6 +58,13 @@ class _LocationUpdateReceived extends MapEvent {
   List<Object?> get props => [payload];
 }
 
+class MapMyLocationInitialized extends MapEvent {
+  final LatLng latLng;
+  const MapMyLocationInitialized(this.latLng);
+  @override
+  List<Object?> get props => [latLng];
+}
+
 // ── Pin Events ────────────────────────────────────────────────────────────────
 
 class MapPinSubscriptionStarted extends MapEvent {
@@ -103,6 +110,7 @@ class MapState extends Equatable {
   final bool isSos;
   final Map<String, Marker> pinMarkers;    // pinId → pin Marker
   final Map<String, SharedPinModel> pins;  // pinId → model
+  final int knownMemberCount;              // seeded from RoomLoaded.members
 
   const MapState({
     this.markers = const {},
@@ -113,9 +121,14 @@ class MapState extends Equatable {
     this.isSos = false,
     this.pinMarkers = const {},
     this.pins = const {},
+    this.knownMemberCount = 0,
   });
 
   int get pinCount => pins.length;
+
+  int get liveCount => rawLocations.isNotEmpty 
+      ? rawLocations.length 
+      : knownMemberCount;
 
   MapState copyWith({
     Map<String, Marker>? markers,
@@ -126,6 +139,7 @@ class MapState extends Equatable {
     bool? isSos,
     Map<String, Marker>? pinMarkers,
     Map<String, SharedPinModel>? pins,
+    int? knownMemberCount,
   }) {
     return MapState(
       markers: markers ?? this.markers,
@@ -136,13 +150,14 @@ class MapState extends Equatable {
       isSos: isSos ?? this.isSos,
       pinMarkers: pinMarkers ?? this.pinMarkers,
       pins: pins ?? this.pins,
+      knownMemberCount: knownMemberCount ?? this.knownMemberCount,
     );
   }
 
   @override
   List<Object?> get props =>
       [markers, rawLocations, followMyLocation, myLatLng, isPaused, isSos,
-       pinMarkers, pins];
+       pinMarkers, pins, knownMemberCount];
 }
 
 // ── Bloc ──────────────────────────────────────────────────────────────────────
@@ -181,6 +196,7 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     on<MapPinsLoaded>(_onPinsLoaded);
     on<MapPinAdded>(_onPinAdded);
     on<MapPinRemoved>(_onPinRemoved);
+    on<MapMyLocationInitialized>(_onMyLocationInitialized);
   }
 
   Future<void> _onSubscriptionStarted(
@@ -250,10 +266,16 @@ class MapBloc extends Bloc<MapEvent, MapState> {
       ..clear()
       ..addEntries(event.members.map((m) => MapEntry(m.userId, m)));
 
-    if (state.rawLocations.isEmpty) return;
+    // Update known member count immediately
+    final updatedState = state.copyWith(knownMemberCount: event.members.length);
 
-    final updatedMarkers = Map<String, Marker>.from(state.markers);
-    for (final entry in state.rawLocations.entries) {
+    if (updatedState.rawLocations.isEmpty) {
+      emit(updatedState);
+      return;
+    }
+
+    final updatedMarkers = Map<String, Marker>.from(updatedState.markers);
+    for (final entry in updatedState.rawLocations.entries) {
       final userId = entry.key;
       final payload = entry.value as Map<String, dynamic>;
       final lat = (payload['latitude'] as num?)?.toDouble();
@@ -275,7 +297,14 @@ class MapBloc extends Bloc<MapEvent, MapState> {
         debugPrint('❌ MAP: marker refresh failed for $userId → $e');
       }
     }
-    emit(state.copyWith(markers: updatedMarkers));
+    emit(updatedState.copyWith(markers: updatedMarkers));
+  }
+
+  void _onMyLocationInitialized(
+    MapMyLocationInitialized event,
+    Emitter<MapState> emit,
+  ) {
+    emit(state.copyWith(myLatLng: event.latLng));
   }
 
   Future<void> _onLocationUpdateReceived(

@@ -185,11 +185,17 @@ class LocationService with WidgetsBindingObserver {
 
     // Get initial position first so we don't wait for movement
     try {
-      _lastPosition = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-      _cacheLastLocation(_lastPosition!);
-      debugPrint('📍 LOCATION: initial position locked');
+      _lastPosition = await Geolocator.getLastKnownPosition();
+      if (_lastPosition == null) {
+        _lastPosition = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 5),
+        );
+      }
+      if (_lastPosition != null) {
+        _cacheLastLocation(_lastPosition!);
+        debugPrint('📍 LOCATION: initial position locked');
+      }
     } catch (e) {
       debugPrint('⚠️ LOCATION: fetch initial position failed: $e');
     }

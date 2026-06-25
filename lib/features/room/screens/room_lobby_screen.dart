@@ -99,6 +99,19 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
             const LocationSubscriptionStopped(),
           );
           context.go('/room/${state.room.id}/history?roomName=${Uri.encodeComponent(state.room.name)}');
+        } else if (state is RoomLeftState) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Left room successfully')),
+          );
+          context.read<LocationBloc>().add(
+            const LocationTrackingStopped(),
+          );
+          context.read<LocationBloc>().add(
+            const LocationSubscriptionStopped(),
+          );
+          // Reload recent rooms just in case
+          context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
+          context.go('/');
         } else if (state is RoomError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -192,152 +205,256 @@ class _LobbyBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isActive = room.status == 'active';
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: const Color(0xFFF8F9FA),
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text(room.name),
-        backgroundColor: AppColors.secondary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
+            child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
+          ),
+          onPressed: () => context.pop(),
+        ),
         actions: [
           if (!isCreator)
             IconButton(
-              icon: const Icon(Icons.exit_to_app_rounded),
+              icon: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
+                child: const Icon(Icons.exit_to_app_rounded, color: Colors.white, size: 18),
+              ),
               onPressed: onLeave,
               tooltip: 'Leave room',
             ),
           if (isCreator && room.status != 'ended')
             IconButton(
-              icon: const Icon(Icons.stop_circle_outlined),
+              icon: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
+                child: const Icon(Icons.stop_circle_outlined, color: Colors.white, size: 18),
+              ),
               onPressed: onEnd,
               tooltip: 'End room',
             ),
+            const SizedBox(width: 8),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          context.read<RoomBloc>().add(RoomLoadRequested(room.id));
-        },
-        child: ListView(
-          padding: const EdgeInsets.all(AppSizes.spacingL),
-          children: [
-            AppCard(
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(room.name, style: AppTextStyles.headlineMedium),
-                            if (room.description != null) ...[
-                              const SizedBox(height: AppSizes.spacingXS),
-                              Text(room.description!, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
-                            ],
-                          ],
-                        ),
-                      ),
-                      AppStatusBadge(status: room.status),
-                    ],
-                  ),
-                  if (room.roomCode != null) ...[
-                    const SizedBox(height: AppSizes.spacingL),
-                    const Divider(),
-                    const SizedBox(height: AppSizes.spacingL),
-                    Text('ROOM CODE', style: AppTextStyles.labelMedium.copyWith(color: AppColors.onSurfaceMuted, letterSpacing: 2.0)),
-                    const SizedBox(height: AppSizes.spacingS),
-                    Row(
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isCreator && room.status == 'pending')
+                GestureDetector(
+                  onTap: onStart,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)]),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [BoxShadow(color: const Color(0xFFFF8A65).withOpacity(0.4), blurRadius: 20, offset: const Offset(0, 10))],
+                    ),
+                    child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        GestureDetector(
-                          onTap: () => onCopyCode(room.roomCode!),
-                          child: Text(
-                            room.roomCode!,
-                            style: AppTextStyles.displayLarge.copyWith(
-                              color: AppColors.accent,
-                              letterSpacing: 8.0,
-                              fontFamily: 'Courier New',
-                            ),
-                          ),
+                        Icon(Icons.play_arrow_rounded, color: Colors.white, size: 24),
+                        SizedBox(width: 12),
+                        Text('Start Live Tracking', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.5)),
+                      ],
+                    ),
+                  ),
+                ),
+              if (isActive)
+                GestureDetector(
+                  onTap: () => context.push('/room/${room.id}/map', extra: room),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Color(0xFF27AE60), Color(0xFF2ecc71)]),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [BoxShadow(color: const Color(0xFF27AE60).withOpacity(0.4), blurRadius: 20, offset: const Offset(0, 10))],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 12, height: 12,
+                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.white, blurRadius: 10)]),
                         ),
-                        const SizedBox(width: AppSizes.spacingM),
-                        IconButton(
-                          onPressed: () => onShareCode(room.roomCode!),
-                          icon: const Icon(Icons.share_rounded, color: AppColors.onSurfaceMuted),
-                          tooltip: 'Share Room',
+                        const SizedBox(width: 12),
+                        const Text('Open Live Map', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.5)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async => context.read<RoomBloc>().add(RoomLoadRequested(room.id)),
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          slivers: [
+            _buildHeader(),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (room.roomCode != null) ...[
+                      _buildCodeCard(),
+                      const SizedBox(height: 32),
+                    ],
+                    Row(
+                      children: [
+                        Text('MEMBERS', style: AppTextStyles.labelSmall.copyWith(color: AppColors.secondary.withOpacity(0.5), fontWeight: FontWeight.w900, letterSpacing: 2.0)),
+                        const SizedBox(width: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.15), borderRadius: BorderRadius.circular(999)),
+                          child: Text('${members.length}', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)),
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSizes.spacingXS),
-                    Text('Tap code to copy or use share icon', style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted)),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSizes.spacingXL),
-            Row(
-              children: [
-                Text('MEMBERS', style: AppTextStyles.labelLarge.copyWith(color: AppColors.onSurfaceMuted, letterSpacing: 1.2)),
-                const SizedBox(width: AppSizes.spacingS),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text('${members.length}', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary)),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSizes.spacingM),
-            if (members.isEmpty)
-              AppCard(
-                child: Center(
-                  child: Text('Waiting for members to join...', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
-                ),
-              )
-            else
-              ...members.map((m) => _MemberTile(
-                member: m,
-                isCurrentUser: m.userId == currentUid,
-                isCreator: m.userId == room.createdBy,
-              )),
-            const SizedBox(height: AppSizes.spacingXXL),
-            if (isCreator && room.status == 'pending')
-              SizedBox(
-                width: double.infinity,
-                child: AppButton.primary(
-                  label: 'Start Room',
-                  icon: Icons.play_arrow_rounded,
-                  onPressed: onStart,
-                ),
-              ),
-            if (room.status == 'active')
-              AppCard(
-                padding: const EdgeInsets.all(AppSizes.spacingM),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.circle, color: AppColors.error, size: AppSizes.iconXS),
-                    const SizedBox(width: AppSizes.spacingS),
-                    Text('Room is LIVE', style: AppTextStyles.labelLarge.copyWith(color: AppColors.error)),
+                    const SizedBox(height: 16),
+                    if (members.isEmpty)
+                      Center(child: Text('Waiting for members to join...', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)))
+                    else
+                      ...members.map((m) => _MemberTile(
+                            member: m,
+                            isCurrentUser: m.userId == currentUid,
+                            isCreator: m.userId == room.createdBy,
+                          )),
+                    const SizedBox(height: 40),
                   ],
                 ),
               ),
-            if (room.status == 'active')
-              Padding(
-                padding: const EdgeInsets.only(top: AppSizes.spacingM),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: AppButton.secondary(
-                    label: 'Open Live Map',
-                    icon: Icons.map_rounded,
-                    onPressed: () => context.push('/room/${room.id}/map', extra: room),
-                  ),
-                ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return SliverToBoxAdapter(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(24, 70, 24, 30),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF2C3E50), Color(0xFF1A252F)],
+          ),
+          borderRadius: BorderRadius.only(bottomLeft: Radius.circular(40), bottomRight: Radius.circular(40)),
+        ),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.05),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withOpacity(0.1)),
               ),
+              child: const Icon(Icons.explore_rounded, color: AppColors.primary, size: 36),
+            ),
+            const SizedBox(height: 24),
+            Text(room.name, style: AppTextStyles.headlineMedium.copyWith(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 28), textAlign: TextAlign.center),
+            if (room.description != null && room.description!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(room.description!, style: AppTextStyles.bodyMedium.copyWith(color: Colors.white.withOpacity(0.7)), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ],
+            const SizedBox(height: 24),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: _statusColor.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: _statusColor.withOpacity(0.5)),
+              ),
+              child: Text(room.status.toUpperCase(), style: TextStyle(color: _statusColor, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 1.5)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCodeCard() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 20, offset: const Offset(0, 10))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text('ROOM CODE', style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.w900, letterSpacing: 2.0)),
+          const SizedBox(height: 16),
+          GestureDetector(
+            onTap: () => onCopyCode(room.roomCode!),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.05),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.primary.withOpacity(0.2), style: BorderStyle.solid),
+              ),
+              child: Text(
+                room.roomCode!,
+                style: AppTextStyles.displayMedium.copyWith(color: AppColors.primary, fontWeight: FontWeight.w900, letterSpacing: 8.0, fontFamily: 'Courier New'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _ActionChip(icon: Icons.copy_rounded, label: 'Copy', onTap: () => onCopyCode(room.roomCode!)),
+              const SizedBox(width: 16),
+              _ActionChip(icon: Icons.share_rounded, label: 'Share', onTap: () => onShareCode(room.roomCode!)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _ActionChip({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 16, color: AppColors.secondary),
+            const SizedBox(width: 8),
+            Text(label, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary)),
           ],
         ),
       ),
@@ -359,36 +476,54 @@ class _MemberTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: AppSizes.spacingS),
-      padding: const EdgeInsets.all(AppSizes.spacingM),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
         border: isCurrentUser
-            ? Border.all(color: AppColors.primary.withOpacity(0.5), width: 2)
-            : Border.all(color: AppColors.border),
+            ? Border.all(color: AppColors.primary.withOpacity(0.5), width: 1.5)
+            : Border.all(color: Colors.transparent),
       ),
       child: Row(
         children: [
           CircleAvatar(
-            radius: AppSizes.avatarSM,
-            backgroundColor: AppColors.primary,
+            radius: 24,
+            backgroundColor: AppColors.primary.withOpacity(0.1),
             backgroundImage: member.avatarUrl != null ? NetworkImage(member.avatarUrl!) : null,
             child: member.avatarUrl == null
                 ? Text(
                     (member.displayName ?? 'U')[0].toUpperCase(),
-                    style: AppTextStyles.headlineSmall.copyWith(color: Colors.white),
+                    style: AppTextStyles.headlineSmall.copyWith(color: AppColors.primary, fontWeight: FontWeight.w900),
                   )
                 : null,
           ),
-          const SizedBox(width: AppSizes.spacingM),
+          const SizedBox(width: 16),
           Expanded(
-            child: Text(
-              (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'SyncUp User' : member.displayName!,
-              style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w500),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'SyncUp User' : member.displayName!,
+                  style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w800, color: AppColors.secondary),
+                ),
+                if (isCurrentUser) ...[
+                  const SizedBox(height: 2),
+                  Text('You', style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted)),
+                ]
+              ],
             ),
           ),
-          if (isCreator) const AppRoleBadge(role: 'OWNER'),
+          if (isCreator)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text('CREATOR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: 1.0)),
+            ),
         ],
       ),
     );

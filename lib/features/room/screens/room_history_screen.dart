@@ -44,7 +44,7 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
 
   // Use ValueNotifiers to update ONLY the map and slider, preventing full-page lag
   final ValueNotifier<bool> _isPlaying = ValueNotifier<bool>(false);
-  final ValueNotifier<int> _playbackTick = ValueNotifier<int>(0);
+  final ValueNotifier<double> _playbackTick = ValueNotifier<double>(0.0);
   
   // Synchronized Statistics Notifiers
   final ValueNotifier<String> _currentDistance = ValueNotifier<String>('0.0 km');
@@ -57,6 +57,8 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
 
   // Selected member for highlighting
   String? _selectedUserId;
+
+  DateTime? _roomStartedAt;
 
   static const _palette = [
     Color(0xFFE74C3C), // Red
@@ -101,6 +103,12 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
           .select('*, users(display_name, avatar_url)')
           .eq('room_id', widget.roomId);
 
+      final roomData = await Supabase.instance.client
+          .from('rooms')
+          .select('started_at')
+          .eq('id', widget.roomId)
+          .maybeSingle();
+
       for (final raw in rawMembers) {
         final dynamic userDataRaw = raw['users'];
         Map<String, dynamic> userData = {};
@@ -126,6 +134,9 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
         setState(() {
           _logs = logs;
           _decodedRoutes = decoded;
+          _roomStartedAt = roomData != null
+              ? DateTime.tryParse(roomData['started_at'] as String? ?? '')
+              : null;
           _isLoading = false;
         });
         _generateMarkerIcons();
@@ -189,8 +200,8 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
       _playbackTimer?.cancel();
       _isPlaying.value = false;
     } else {
-      if (_playbackTick.value >= _maxPlaybackTicks) {
-        _playbackTick.value = 0;
+      if (_playbackTick.value >= _maxPlaybackTicks.toDouble()) {
+        _playbackTick.value = 0.0;
       }
       _startPlayback();
     }
@@ -199,13 +210,14 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
   void _startPlayback() {
     if (_maxPlaybackTicks == 0) return;
     _isPlaying.value = true;
-    _playbackTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
-      if (_playbackTick.value >= _maxPlaybackTicks) {
+    _playbackTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      double nextTick = _playbackTick.value + 0.04;
+      if (nextTick >= _maxPlaybackTicks.toDouble()) {
+        nextTick = _maxPlaybackTicks.toDouble();
         timer.cancel();
         _isPlaying.value = false;
-        return;
       }
-      _playbackTick.value += 1;
+      _playbackTick.value = nextTick;
       _updateDisplayStats(_playbackTick.value);
     });
   }
@@ -242,12 +254,12 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
     }
   }
 
-  void _updateDisplayStats(int tick) {
+  void _updateDisplayStats(double tick) {
     if (_decodedRoutes.isEmpty) return;
 
     final isPlaying = _isPlaying.value;
     final sourceRoutes = (isPlaying || tick > 0) ? _getPlaybackRoutes(tick) : _decodedRoutes;
-    final sourceTick = (isPlaying || tick > 0) ? tick : _maxPlaybackTicks;
+    final sourceTick = (isPlaying || tick > 0) ? tick.floor() : _maxPlaybackTicks;
 
     double totalMeters = 0;
     int sosCount = 0;
@@ -295,22 +307,37 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
   }
 
   void _onSliderChanged(double value) {
-    final tick = value.toInt();
-    _playbackTick.value = tick;
-    _updateDisplayStats(tick);
+    _playbackTick.value = value;
+    _updateDisplayStats(value);
   }
 
-  Map<String, List<LatLng>> _getPlaybackRoutes(int currentTick) {
+  Map<String, List<LatLng>> _getPlaybackRoutes(double currentTick) {
     final newPlaybacks = <String, List<LatLng>>{};
     for (final entry in _decodedRoutes.entries) {
       final path = entry.value;
-      final subLen = currentTick < path.length ? currentTick : path.length;
-      newPlaybacks[entry.key] = path.sublist(0, subLen);
+      if (path.isEmpty) continue;
+      
+      int floorTick = currentTick.floor();
+      double remainder = currentTick - floorTick;
+      
+      if (floorTick >= path.length - 1) {
+        newPlaybacks[entry.key] = List.from(path);
+      } else {
+        final subPath = path.sublist(0, floorTick + 1);
+        LatLng p1 = path[floorTick];
+        LatLng p2 = path[floorTick + 1];
+        LatLng interp = LatLng(
+           p1.latitude + (p2.latitude - p1.latitude) * remainder,
+           p1.longitude + (p2.longitude - p1.longitude) * remainder,
+        );
+        subPath.add(interp);
+        newPlaybacks[entry.key] = subPath;
+      }
     }
     return newPlaybacks;
   }
 
-  Set<Polyline> _buildPolylines(int tick, bool isPlaying) {
+  Set<Polyline> _buildPolylines(double tick, bool isPlaying) {
     final source = (isPlaying || tick > 0) ? _getPlaybackRoutes(tick) : _decodedRoutes;
     final Set<Polyline> lines = {};
 
@@ -345,7 +372,7 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
     return lines;
   }
 
-  Set<Marker> _buildMarkers(int tick, bool isPlaying) {
+  Set<Marker> _buildMarkers(double tick, bool isPlaying) {
     final source = (isPlaying || tick > 0) ? _getPlaybackRoutes(tick) : _decodedRoutes;
     final Set<Marker> markers = {};
     for (final entry in source.entries) {
@@ -406,154 +433,138 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
                       title: 'No Route History',
                       subtitle: 'Once this trek session concludes, you will see the full route and member statistics here.',
                     )
-                  : SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.all(AppSizes.spacingL),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(widget.roomName, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.secondary)),
-                          const SizedBox(height: 4),
-                          ValueListenableBuilder<String>(
-                            valueListenable: _currentDuration,
-                            builder: (context, duration, _) {
-                              // We use the current date as a placeholder for formatting, ideally this comes from firstTs
-                              final dateStr = 'Oct 24, 2023'; 
-                              return Row(
-                                children: [
-                                  Text(dateStr, style: const TextStyle(color: Color(0xFF7F8C8D), fontSize: 14)),
-                                  const SizedBox(width: 8),
-                                  Container(width: 6, height: 6, decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.5), shape: BoxShape.circle)),
-                                  const SizedBox(width: 8),
-                                  Text('$duration Total', style: const TextStyle(color: Color(0xFF7F8C8D), fontSize: 14)),
-                                ],
-                              );
-                            }
-                          ),
-                          const SizedBox(height: AppSizes.spacingL),
-                          
-                          // Map Container
-                          Container(
-                            height: 280,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 5))],
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
-                              child: ValueListenableBuilder<bool>(
-                                valueListenable: _isPlaying,
-                                builder: (context, isPlaying, _) {
-                                  return ValueListenableBuilder<int>(
-                                    valueListenable: _playbackTick,
-                                    builder: (context, tick, _) {
-                                      return GoogleMap(
-                                        initialCameraPosition: const CameraPosition(target: LatLng(0, 0), zoom: 2),
-                                        polylines: _buildPolylines(tick, isPlaying),
-                                        markers: _buildMarkers(tick, isPlaying),
-                                        onMapCreated: (c) {
-                                          _mapController = c;
-                                          _fitMapToBounds();
-                                        },
-                                        mapType: MapType.normal,
-                                        zoomControlsEnabled: false,
-                                        myLocationButtonEnabled: false,
-                                        compassEnabled: false,
-                                      );
+                  : Stack(
+                      children: [
+                        // Full Screen Map Background
+                        Positioned.fill(
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: _isPlaying,
+                            builder: (context, isPlaying, _) {
+                              return ValueListenableBuilder<double>(
+                                valueListenable: _playbackTick,
+                                builder: (context, tick, _) {
+                                  return GoogleMap(
+                                    initialCameraPosition: const CameraPosition(target: LatLng(0, 0), zoom: 2),
+                                    polylines: _buildPolylines(tick, isPlaying),
+                                    markers: _buildMarkers(tick, isPlaying),
+                                    onMapCreated: (c) {
+                                      _mapController = c;
+                                      _fitMapToBounds();
                                     },
+                                    mapType: MapType.normal,
+                                    zoomControlsEnabled: false,
+                                    myLocationButtonEnabled: false,
+                                    compassEnabled: false,
+                                    zoomGesturesEnabled: true,
+                                    scrollGesturesEnabled: true,
                                   );
                                 },
-                              ),
-                            ),
+                              );
+                            },
                           ),
-                          const SizedBox(height: AppSizes.spacingL),
-
-                          // Stats Row
-                          Row(
-                            children: [
-                              _StatCard(icon: Icons.location_on_rounded, label: 'DIST', valueNotifier: _currentDistance),
-                              _StatCard(icon: Icons.timer_rounded, label: 'TIME', valueNotifier: _currentTime), // In replay this is time, for total it's duration. 
-                              _StatCard(icon: Icons.group_rounded, label: 'MEMB', value: '${_decodedRoutes.length}'),
-                              _StatCard(icon: Icons.emergency_rounded, label: 'SOS', valueNotifier: _currentSos, isAlertNotifier: _currentSos),
-                            ],
-                          ),
-                          const SizedBox(height: AppSizes.spacingXL),
-
-                          // Member Routes
-                          Row(
-                            children: [
-                              const Icon(Icons.route_rounded, color: AppColors.primary),
-                              const SizedBox(width: 8),
-                              const Text('Member Routes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.secondary)),
-                            ],
-                          ),
-                          const SizedBox(height: AppSizes.spacingM),
-                          ..._decodedRoutes.keys.map((uid) {
-                             final color = _getColor(uid);
-                             final name = _getDisplayName(uid);
-                             final distance = _getMemberDistance(uid);
-                             final isSel = _selectedUserId == uid;
-                             return GestureDetector(
-                               onTap: () {
-                                 setState(() => _selectedUserId = (_selectedUserId == uid ? null : uid));
-                               },
-                               child: AnimatedContainer(
-                                 duration: const Duration(milliseconds: 200),
-                                 margin: const EdgeInsets.only(bottom: 12),
-                                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                                 decoration: BoxDecoration(
-                                   color: Colors.white,
-                                   borderRadius: BorderRadius.circular(16),
-                                   border: Border.all(color: isSel ? color : Colors.transparent, width: 2),
-                                   boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
-                                 ),
-                                 child: Row(
-                                   children: [
-                                     Container(width: 14, height: 14, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-                                     const SizedBox(width: 12),
-                                     Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
-                                     Text(distance, style: const TextStyle(color: Color(0xFF7F8C8D), fontSize: 14)),
-                                   ],
-                                 ),
-                               ),
-                             );
-                          }),
-                          
-                          const SizedBox(height: AppSizes.spacingXL),
-                          
-                          // Playback Controls (Replacing the "Replay Route" static button with interactive scrubber)
-                          if (_maxPlaybackTicks > 0) ...[
-                            ValueListenableBuilder<bool>(
+                        ),
+                        // Floating Play Button
+                        if (_maxPlaybackTicks > 0)
+                          Positioned(
+                            top: 16,
+                            right: 16,
+                            child: ValueListenableBuilder<bool>(
                               valueListenable: _isPlaying,
                               builder: (context, isPlaying, _) {
-                                return ValueListenableBuilder<int>(
-                                  valueListenable: _playbackTick,
-                                  builder: (context, tick, _) {
-                                    return Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primary.withOpacity(0.1),
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+                                return FloatingActionButton(
+                                  backgroundColor: Colors.white,
+                                  onPressed: _togglePlayback,
+                                  child: Icon(
+                                    isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                    color: AppColors.primary,
+                                  ),
+                                );
+                              }
+                            ),
+                          ),
+                        // Draggable Bottom Sheet for Stats and Controls
+                        DraggableScrollableSheet(
+                          initialChildSize: 0.35,
+                          minChildSize: 0.15,
+                          maxChildSize: 0.85,
+                          builder: (context, scrollController) {
+                            return Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.1),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, -5),
+                                  )
+                                ],
+                              ),
+                              child: SingleChildScrollView(
+                                controller: scrollController,
+                                physics: const BouncingScrollPhysics(),
+                                padding: const EdgeInsets.all(AppSizes.spacingL),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Drag Handle
+                                    Center(
+                                      child: Container(
+                                        width: 40,
+                                        height: 5,
+                                        margin: const EdgeInsets.only(bottom: 20),
+                                        decoration: BoxDecoration(
+                                          color: Colors.grey[300],
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
                                       ),
-                                      child: Row(
-                                        children: [
-                                          Material(
-                                            color: Colors.transparent,
-                                            child: InkWell(
+                                    ),
+                                    Text(widget.roomName, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.secondary)),
+                                    const SizedBox(height: 4),
+                                    ValueListenableBuilder<String>(
+                                      valueListenable: _currentDuration,
+                                      builder: (context, duration, _) {
+                                        final dateStr = _roomStartedAt != null
+                                            ? '${_roomStartedAt!.toLocal().day}/${_roomStartedAt!.toLocal().month}/${_roomStartedAt!.toLocal().year}'
+                                            : (_logs.isNotEmpty && _logs.first.path.isNotEmpty)
+                                                ? '${DateTime.parse(_logs.first.path.first['ts'] as String).toLocal().day}/${DateTime.parse(_logs.first.path.first['ts'] as String).toLocal().month}/${DateTime.parse(_logs.first.path.first['ts'] as String).toLocal().year}'
+                                                : 'Unknown date';
+                                        return Row(
+                                          children: [
+                                            Text(dateStr, style: const TextStyle(color: Color(0xFF7F8C8D), fontSize: 14)),
+                                            const SizedBox(width: 8),
+                                            Container(width: 6, height: 6, decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.5), shape: BoxShape.circle)),
+                                            const SizedBox(width: 8),
+                                            Text('$duration Total', style: const TextStyle(color: Color(0xFF7F8C8D), fontSize: 14)),
+                                          ],
+                                        );
+                                      }
+                                    ),
+                                    const SizedBox(height: AppSizes.spacingL),
+
+                                    // Stats Row
+                                    Row(
+                                      children: [
+                                        _StatCard(icon: Icons.location_on_rounded, label: 'DIST', valueNotifier: _currentDistance),
+                                        _StatCard(icon: Icons.timer_rounded, label: 'TIME', valueNotifier: _currentTime),
+                                        _StatCard(icon: Icons.group_rounded, label: 'MEMB', value: '${_decodedRoutes.length}'),
+                                        _StatCard(icon: Icons.emergency_rounded, label: 'SOS', valueNotifier: _currentSos, isAlertNotifier: _currentSos),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSizes.spacingXL),
+
+                                    // Playback Controls
+                                    if (_maxPlaybackTicks > 0) ...[
+                                      ValueListenableBuilder<double>(
+                                        valueListenable: _playbackTick,
+                                        builder: (context, tick, _) {
+                                          return Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primary.withOpacity(0.1),
                                               borderRadius: BorderRadius.circular(20),
-                                              onTap: _togglePlayback,
-                                              child: Padding(
-                                                padding: const EdgeInsets.all(8.0),
-                                                child: Icon(
-                                                  isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                                                  color: AppColors.primary,
-                                                  size: 32,
-                                                ),
-                                              ),
+                                              border: Border.all(color: AppColors.primary.withOpacity(0.3)),
                                             ),
-                                          ),
-                                          Expanded(
                                             child: SliderTheme(
                                               data: SliderTheme.of(context).copyWith(
                                                 activeTrackColor: AppColors.primary,
@@ -562,23 +573,76 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
                                                 trackHeight: 4.0,
                                               ),
                                               child: Slider(
-                                                value: tick.toDouble(),
+                                                value: tick,
                                                 min: 0, max: _maxPlaybackTicks.toDouble(),
                                                 onChanged: _onSliderChanged,
                                               ),
                                             ),
-                                          ),
-                                        ],
+                                          );
+                                        }
                                       ),
-                                    );
-                                  }
-                                );
-                              }
-                            ),
-                            const SizedBox(height: 40),
-                          ],
-                        ],
-                      ),
+                                      const SizedBox(height: AppSizes.spacingXL),
+                                    ],
+
+                                    // Member Routes
+                                    Row(
+                                      children: [
+                                        const Icon(Icons.route_rounded, color: AppColors.primary),
+                                        const SizedBox(width: 8),
+                                        const Text('Member Routes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.secondary)),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSizes.spacingM),
+                                    ..._decodedRoutes.keys.map((uid) {
+                                       final color = _getColor(uid);
+                                       final name = _getDisplayName(uid);
+                                       final distance = _getMemberDistance(uid);
+                                       final isSel = _selectedUserId == uid;
+                                       return GestureDetector(
+                                         onTap: () {
+                                           setState(() {
+                                              _selectedUserId = (_selectedUserId == uid ? null : uid);
+                                              // Refit bounds when selecting a specific user
+                                              if (_selectedUserId != null && _mapController != null) {
+                                                final singleRoute = {_selectedUserId!: _decodedRoutes[_selectedUserId!]!};
+                                                final bounds = RouteUtils.getCameraBounds(singleRoute);
+                                                if (bounds != null) {
+                                                  _mapController!.animateCamera(CameraUpdate.newLatLngBounds(bounds, 50));
+                                                }
+                                              } else {
+                                                _fitMapToBounds();
+                                              }
+                                           });
+                                         },
+                                         child: AnimatedContainer(
+                                           duration: const Duration(milliseconds: 200),
+                                           margin: const EdgeInsets.only(bottom: 12),
+                                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                                           decoration: BoxDecoration(
+                                             color: Colors.white,
+                                             borderRadius: BorderRadius.circular(16),
+                                             border: Border.all(color: isSel ? color : Colors.transparent, width: 2),
+                                             boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
+                                           ),
+                                           child: Row(
+                                             children: [
+                                               Container(width: 14, height: 14, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                                               const SizedBox(width: 12),
+                                               Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                                               Text(distance, style: const TextStyle(color: Color(0xFF7F8C8D), fontSize: 14)),
+                                             ],
+                                           ),
+                                         ),
+                                       );
+                                    }),
+                                    const SizedBox(height: 40),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
     );
   }

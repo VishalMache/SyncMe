@@ -236,4 +236,10 @@ class GroupRepository {
     debugPrint('✅ GROUP: joined ${group.name}');
     return group;
   }
+
+  Future<void> deleteGroup(String groupId) async {
+    debugPrint('🔄 GROUP: deleting group "$groupId"...');
+    await _client.from('groups').delete().eq('id', groupId);
+    debugPrint('✅ GROUP: deleted "$groupId"');
+  }
 }

@@ -91,6 +91,13 @@ class GroupJoinByCodeRequested extends GroupEvent {
   List<Object?> get props => [inviteCode];
 }
 
+class GroupDeleteRequested extends GroupEvent {
+  final String groupId;
+  const GroupDeleteRequested(this.groupId);
+  @override
+  List<Object?> get props => [groupId];
+}
+
 // ── States ───────────────────────────────────────────────────────────────────
 
 abstract class GroupState extends Equatable {
@@ -136,6 +143,13 @@ class GroupJoined extends GroupState {
   List<Object?> get props => [group];
 }
 
+class GroupDeleted extends GroupState {
+  final String groupId;
+  const GroupDeleted(this.groupId);
+  @override
+  List<Object?> get props => [groupId];
+}
+
 class GroupInviteReady extends GroupState {
   final String groupId;
   final String inviteCode;
@@ -173,6 +187,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
     on<GroupInviteRequested>(_onGroupInviteRequested);
     on<GroupInviteRotateRequested>(_onGroupInviteRotateRequested);
     on<GroupJoinByCodeRequested>(_onGroupJoinByCodeRequested);
+    on<GroupDeleteRequested>(_onGroupDeleteRequested);
   }
 
   // ── Handlers ─────────────────────────────────────────────────────────────
@@ -332,6 +347,20 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
       emit(GroupJoined(group));
     } catch (e) {
       debugPrint('❌ GROUP: join failed → $e');
+      emit(GroupError(e.toString()));
+    }
+  }
+
+  Future<void> _onGroupDeleteRequested(
+    GroupDeleteRequested event,
+    Emitter<GroupState> emit,
+  ) async {
+    emit(const GroupLoading());
+    try {
+      await _groupRepository.deleteGroup(event.groupId);
+      emit(GroupDeleted(event.groupId));
+    } catch (e) {
+      debugPrint('❌ GROUP: delete failed → $e');
       emit(GroupError(e.toString()));
     }
   }

@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../../core/services/location_service.dart';
 import '../bloc/map_bloc.dart';
 import '../bloc/room_bloc.dart';
@@ -61,8 +62,11 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
 
     if (widget.room.status == RoomStatus.active) {
       _startTrackingWithProfile();
+      // Start map subscription immediately; also triggered by LocationTracking listener as fallback
+      _mapBloc.add(MapSubscriptionStarted(widget.roomId));
     }
 
+    _seedInitialLocation();
     _seedMembers();
     _initPins();
 
@@ -122,6 +126,19 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     }
   }
 
+  Future<void> _seedInitialLocation() async {
+    try {
+      final pos = await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.medium,
+            timeLimit: const Duration(seconds: 3),
+          );
+      if (mounted) {
+        _mapBloc.add(MapMyLocationInitialized(LatLng(pos.latitude, pos.longitude)));
+      }
+    } catch (_) {}
+  }
+
   Future<void> _startTrackingWithProfile() async {
     String? displayName;
     String? avatarUrl;
@@ -179,7 +196,12 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   Future<void> _loadMapStyle() async {
     try {
       final style = await rootBundle.loadString('assets/map_style_silver.json');
-      setState(() => _mapStyle = style);
+      // Apply via controller if already created, else store for onMapCreated
+      if (_mapController != null) {
+        await _mapController!.setMapStyle(style);
+      } else {
+        _mapStyle = style;
+      }
     } catch (e) {
       debugPrint('⚠️ MAP: style load failed → $e');
     }
@@ -187,6 +209,15 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
 
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
+    // Apply style that may have loaded before controller was ready
+    if (_mapStyle != null) {
+      controller.setMapStyle(_mapStyle);
+    }
+    // Animate camera to seeded location if already available
+    final myLoc = _mapBloc.state.myLatLng;
+    if (myLoc != null) {
+      controller.animateCamera(CameraUpdate.newLatLngZoom(myLoc, _initialZoom));
+    }
   }
 
   Future<void> _moveToUser(LatLng target) async {
@@ -239,17 +270,18 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
         ),
       ],
       child: Scaffold(
-        body: BlocBuilder<MapBloc, MapState>(
-          builder: (context, mapState) {
-            final initialTarget = mapState.myLatLng ?? _defaultLatLng;
-
-            return Stack(
-              children: [
-                // ── Map ──
-                GoogleMap(
+        body: Stack(
+          children: [
+            // ── Map (stable — never rebuilt by BlocBuilder) ──
+            BlocBuilder<MapBloc, MapState>(
+              buildWhen: (prev, curr) => prev.markers != curr.markers || prev.pinMarkers != curr.pinMarkers,
+              builder: (context, mapState) {
+                return GoogleMap(
                   onMapCreated: _onMapCreated,
-                  style: _mapStyle,
-                  initialCameraPosition: CameraPosition(target: initialTarget, zoom: _initialZoom),
+                  initialCameraPosition: CameraPosition(
+                    target: _defaultLatLng,
+                    zoom: _initialZoom,
+                  ),
                   markers: {...mapState.markers.values, ...mapState.pinMarkers.values},
                   myLocationEnabled: true,
                   myLocationButtonEnabled: false,
@@ -258,93 +290,102 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   zoomControlsEnabled: false,
                   buildingsEnabled: false,
                   onLongPress: (LatLng pos) => DropPinSheet.show(context, position: pos, roomId: widget.roomId),
-                ),
+                );
+              },
+            ),
 
-                // ── SOS Overlay ──
-                if (_hasAnySos(mapState))
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: AppColors.error.withOpacity(0.5), width: 10),
+            // ── Overlays (BlocBuilder for UI state, not map) ──
+            BlocBuilder<MapBloc, MapState>(
+              builder: (context, mapState) {
+                return Stack(
+                  children: [
+                    // ── SOS Overlay ──
+                    if (_hasAnySos(mapState))
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.error.withOpacity(0.5), width: 10),
+                            ),
+                            child: Container(
+                              color: AppColors.error.withOpacity(0.1),
+                            ),
+                          ),
                         ),
-                        child: Container(
-                          color: AppColors.error.withOpacity(0.1),
-                        ),
                       ),
-                    ),
-                  ),
 
-                // ── Premium Top Bar ──
-                Positioned(
-                  top: MediaQuery.of(context).padding.top + 16,
-                  left: 20,
-                  right: 20,
-                  child: _TopBar(
-                    roomName: widget.room.name,
-                    memberCount: mapState.rawLocations.length,
-                    onBack: () {
-                      _locationBloc.add(const LocationTrackingStopped());
-                      _locationBloc.add(const LocationSubscriptionStopped());
-                      context.pop();
-                    },
-                  ),
-                ),
-
-                // ── Bottom Controls Hub ──
-                Positioned(
-                  bottom: MediaQuery.of(context).padding.bottom + 20,
-                  right: 20,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _MapControlAction(
-                        icon: Icons.my_location_rounded,
-                        isActive: mapState.followMyLocation,
-                        onTap: () => _mapBloc.add(const MapCameraFollowToggled()),
-                      ),
-                      const SizedBox(height: 12),
-                      _MapControlAction(
-                        icon: Icons.chat_bubble_rounded,
-                        isActive: false,
-                        onTap: () => context.push('/room/${widget.roomId}/chat'),
-                      ),
-                      const SizedBox(height: 12),
-                      SosButtonWidget(roomId: widget.roomId),
-                      const SizedBox(height: 12),
-                      _MapControlAction(
-                        icon: mapState.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                        isActive: mapState.isPaused,
-                        onTap: () => _mapBloc.add(const MapPauseToggled()),
-                      ),
-                      const SizedBox(height: 12),
-                      // End Room Action
-                      BlocBuilder<RoomBloc, RoomState>(
-                        builder: (context, roomState) {
-                          if (roomState is RoomLoaded && roomState.room.createdBy == _currentUid()) {
-                            return _MapControlAction(
-                              icon: Icons.stop_rounded,
-                              isActive: false,
-                              color: AppColors.error,
-                              onTap: () => _confirmEnd(context),
-                            );
-                          }
-                          return const SizedBox.shrink();
+                    // ── Premium Top Bar ──
+                    Positioned(
+                      top: MediaQuery.of(context).padding.top + 16,
+                      left: 20,
+                      right: 20,
+                      child: _TopBar(
+                        roomName: widget.room.name,
+                        memberCount: mapState.liveCount,
+                        onBack: () {
+                          _locationBloc.add(const LocationTrackingStopped());
+                          _locationBloc.add(const LocationSubscriptionStopped());
+                          context.pop();
                         },
                       ),
-                    ],
-                  ),
-                ),
+                    ),
 
-                // ── Live Status Badge ──
-                Positioned(
-                  bottom: MediaQuery.of(context).padding.bottom + 20,
-                  left: 20,
-                  child: _LiveStatusBadge(count: mapState.rawLocations.length),
-                ),
-              ],
-            );
-          },
+                    // ── Bottom Controls Hub ──
+                    Positioned(
+                      bottom: MediaQuery.of(context).padding.bottom + 20,
+                      right: 20,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _MapControlAction(
+                            icon: Icons.my_location_rounded,
+                            isActive: mapState.followMyLocation,
+                            onTap: () => _mapBloc.add(const MapCameraFollowToggled()),
+                          ),
+                          const SizedBox(height: 12),
+                          _MapControlAction(
+                            icon: Icons.chat_bubble_rounded,
+                            isActive: false,
+                            onTap: () => context.push('/room/${widget.roomId}/chat'),
+                          ),
+                          const SizedBox(height: 12),
+                          SosButtonWidget(roomId: widget.roomId),
+                          const SizedBox(height: 12),
+                          _MapControlAction(
+                            icon: mapState.isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                            isActive: mapState.isPaused,
+                            onTap: () => _mapBloc.add(const MapPauseToggled()),
+                          ),
+                          const SizedBox(height: 12),
+                          // End Room Action
+                          BlocBuilder<RoomBloc, RoomState>(
+                            builder: (context, roomState) {
+                              if (roomState is RoomLoaded && roomState.room.createdBy == _currentUid()) {
+                                return _MapControlAction(
+                                  icon: Icons.stop_rounded,
+                                  isActive: false,
+                                  color: AppColors.error,
+                                  onTap: () => _confirmEnd(context),
+                                );
+                              }
+                              return const SizedBox.shrink();
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // ── Live Status Badge ──
+                    Positioned(
+                      bottom: MediaQuery.of(context).padding.bottom + 20,
+                      left: 20,
+                      child: _LiveStatusBadge(count: mapState.liveCount),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
