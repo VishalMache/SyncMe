@@ -110,8 +110,32 @@ class _SyncMeAppState extends State<SyncMeApp> {
           );
           _deepLinkService?.init();
         }
+
+        // Auto-restore tracking if app was killed while tracking was active
+        _tryRestoreTracking();
       }
     });
+  }
+
+  /// If the app was killed while tracking was active, resume tracking.
+  Future<void> _tryRestoreTracking() async {
+    // Don't restore if already tracking
+    if (_locationService.isTracking) return;
+
+    final persisted = _locationService.getPersistedActiveRoom();
+    if (persisted == null) return;
+
+    final roomId = persisted['room_id'] as String;
+    final displayName = persisted['display_name'] as String?;
+    final avatarUrl = persisted['avatar_url'] as String?;
+
+    debugPrint('🔄 APP: restoring tracking for room $roomId');
+
+    _locationBloc.add(LocationTrackingStarted(
+      roomId,
+      displayName: displayName,
+      avatarUrl: avatarUrl,
+    ));
   }
 
   @override

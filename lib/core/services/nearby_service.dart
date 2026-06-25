@@ -118,7 +118,7 @@ class NearbyService {
     }
   }
 
-  void _onEndpointLost(String endpointId) {
+  void _onEndpointLost(String? endpointId) {
     debugPrint('💨 NEARBY: Lost endpoint $endpointId');
   }
 

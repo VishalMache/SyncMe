@@ -6,8 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import '../../features/room/repository/route_repository.dart';
-import 'connectivity_service.dart';
 import 'connectivity_service.dart';
 import 'foreground_location_service.dart';
 import 'hive_service.dart';
@@ -89,6 +89,14 @@ class LocationService with WidgetsBindingObserver {
       // Forward to all active subscribers (MapBloc, etc.)
       for (final cb in _selfUpdateCallbacks) {
         cb(payload);
+      }
+    });
+
+    // Listen for foreground task heartbeats — forces broadcast when Dart timers are throttled
+    FlutterForegroundTask.receivePort?.listen((data) {
+      if (data == 'broadcast_ping' && _activeRoomId != null) {
+        debugPrint('📡 LOCATION: foreground task ping → forcing broadcast');
+        _broadcastLocation(force: true);
       }
     });
   }
@@ -178,6 +186,13 @@ class LocationService with WidgetsBindingObserver {
         _isBackground = true;
         _restartBroadcastTimer();
       }
+    } else if (state == AppLifecycleState.detached) {
+      // User swiped the app away from recents.
+      // Persist all queues now so nothing is lost.
+      // The foreground service keeps the process alive so tracking continues.
+      _saveOfflineBroadcastQueue();
+      _saveOfflineRouteQueue();
+      debugPrint('⚠️ LOCATION: app detached — queues persisted, tracking continues via foreground service');
     }
   }
 
@@ -208,6 +223,9 @@ class LocationService with WidgetsBindingObserver {
     if (!hasPermission) {
       throw Exception('Location permission not granted');
     }
+
+    // Request battery optimization exemption + notification permission (critical for OEM phones)
+    await ForegroundLocationService.requestPermissions();
 
     // Start foreground service FIRST
     await ForegroundLocationService.startService(roomName);

@@ -210,7 +210,10 @@ class LocationBloc extends Bloc<LocationEvent, LocationState> {
 
   @override
   Future<void> close() async {
-    await _locationService.stopTracking();
+    // DO NOT call stopTracking() here!
+    // When the user swipes the app away or Android kills the process,
+    // Bloc.close() is called. Tracking must continue via the foreground service.
+    // Tracking is only stopped explicitly by the user (LocationTrackingStopped event).
     if (_channel != null) {
       _locationService.unsubscribeFromRoom(_channel!);
     }

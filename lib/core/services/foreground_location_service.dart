@@ -88,8 +88,15 @@ class _LocationTaskHandler extends TaskHandler {
 
   @override
   void onRepeatEvent(DateTime timestamp) {
-    // Location broadcasting is handled by LocationService timer
-    // This just keeps the service alive
+    // This fires reliably every 15s even when Dart timers are throttled.
+    // Send a ping to the main isolate to force a location broadcast.
+    FlutterForegroundTask.sendDataToMain('broadcast_ping');
+
+    // Update the notification timestamp so users know it's still alive
+    FlutterForegroundTask.updateService(
+      notificationText: 'Location sharing active • ${timestamp.hour.toString().padLeft(2, '0')}:${timestamp.minute.toString().padLeft(2, '0')}',
+    );
+
     debugPrint('🔄 FOREGROUND TASK: heartbeat at $timestamp');
   }
 
