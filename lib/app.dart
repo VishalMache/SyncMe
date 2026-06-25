@@ -15,6 +15,8 @@ import 'features/room/repository/pin_repository.dart';
 import 'features/room/repository/route_repository.dart';
 import 'core/services/connectivity_service.dart';
 import 'core/services/location_service.dart';
+import 'core/services/network_quality_service.dart';
+import 'core/services/nearby_service.dart';
 import 'core/widgets/offline_banner.dart';
 import 'features/location/bloc/location_bloc.dart';
 import 'features/room/bloc/map_bloc.dart';
@@ -37,6 +39,8 @@ class _SyncMeAppState extends State<SyncMeApp> {
   late final RouteRepository _routeRepository;
   late final ChatRepository _chatRepository;
   late final ConnectivityService _connectivityService;
+  late final NetworkQualityService _networkQualityService;
+  late final NearbyService _nearbyService;
   late final LocationService _locationService;
   late final AuthBloc _authBloc;
   late final ProfileBloc _profileBloc;
@@ -61,9 +65,14 @@ class _SyncMeAppState extends State<SyncMeApp> {
     _routeRepository = RouteRepository();
     _chatRepository = ChatRepository();
     _connectivityService = ConnectivityService();
+    _networkQualityService = NetworkQualityService(
+      connectivityService: _connectivityService,
+    );
+    _nearbyService = NearbyService();
     _locationService = LocationService(
       connectivityService: _connectivityService,
       routeRepository: _routeRepository,
+      nearbyService: _nearbyService,
     );
 
     _authBloc = AuthBloc(authRepository: _authRepository)
@@ -116,6 +125,8 @@ class _SyncMeAppState extends State<SyncMeApp> {
     _locationBloc.close();
     _mapBloc.close();
     _sosBloc.close();
+    _networkQualityService.dispose();
+    _nearbyService.dispose();
     _connectivityService.dispose();
     _deepLinkService?.dispose();
     super.dispose();
@@ -127,6 +138,12 @@ class _SyncMeAppState extends State<SyncMeApp> {
       providers: [
         RepositoryProvider<ConnectivityService>.value(
           value: _connectivityService,
+        ),
+        RepositoryProvider<NetworkQualityService>.value(
+          value: _networkQualityService,
+        ),
+        RepositoryProvider<NearbyService>.value(
+          value: _nearbyService,
         ),
         RepositoryProvider<LocationService>.value(
           value: _locationService,

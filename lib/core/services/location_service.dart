@@ -8,8 +8,11 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/room/repository/route_repository.dart';
 import 'connectivity_service.dart';
+import 'connectivity_service.dart';
 import 'foreground_location_service.dart';
 import 'hive_service.dart';
+import 'permission_service.dart';
+import 'nearby_service.dart';
 
 class LocationService with WidgetsBindingObserver {
   static const _locationCacheBox = 'location_cache';
@@ -21,6 +24,7 @@ class LocationService with WidgetsBindingObserver {
   final Battery _battery = Battery();
   final ConnectivityService _connectivityService;
   final RouteRepository _routeRepository;
+  final NearbyService _nearbyService;
 
   StreamSubscription<Position>? _positionSub;
   Timer? _broadcastTimer;
@@ -40,7 +44,8 @@ class LocationService with WidgetsBindingObserver {
   final Queue<Map<String, dynamic>> _offlineQueue = Queue();
   final Queue<Map<String, dynamic>> _offlineRouteQueue = Queue();
   static const _offlineRouteQueueKey = 'offline_route_queue';
-  static const _maxQueueSize = 50;
+  static const _offlineBroadcastQueueKey = 'offline_broadcast_queue';
+  static const _maxQueueSize = 5000;
 
   RealtimeChannel? _broadcastChannel;
 
@@ -57,11 +62,59 @@ class LocationService with WidgetsBindingObserver {
   LocationService({
     required ConnectivityService connectivityService,
     required RouteRepository routeRepository,
+    required NearbyService nearbyService,
   })  : _connectivityService = connectivityService,
-        _routeRepository = routeRepository {
+        _routeRepository = routeRepository,
+        _nearbyService = nearbyService {
     WidgetsBinding.instance.addObserver(this);
     _loadOfflineRouteQueue();
+    _loadOfflineBroadcastQueue();
+    
+    // Listen for connection restoration to instantly flush queues
+    _connectivityService.onConnectivityChanged.listen((isConnected) {
+      if (isConnected) {
+        debugPrint('🌐 LOCATION: Connectivity restored, flushing queues...');
+        if (_activeRoomId != null) {
+          _broadcastLocation(force: true); // This flushes broadcast queue
+          _appendRoutePoint(); // This flushes route queue
+        } else {
+          _flushOrphanedQueues();
+        }
+      }
+    });
+
+    // Listen for incoming P2P payloads from Nearby Connections
+    _nearbyService.locationUpdates.listen((payload) {
+      debugPrint('📡 LOCATION: Received P2P update from Nearby');
+      // Forward to all active subscribers (MapBloc, etc.)
+      for (final cb in _selfUpdateCallbacks) {
+        cb(payload);
+      }
+    });
   }
+
+  // Flush route queue if we came online after tracking was stopped
+  Future<void> _flushOrphanedQueues() async {
+    if (_offlineRouteQueue.isNotEmpty) {
+      debugPrint('📤 ROUTE: batch syncing ${_offlineRouteQueue.length} orphaned points');
+      while (_offlineRouteQueue.isNotEmpty) {
+        final p = _offlineRouteQueue.first;
+        await _routeRepository.appendPoint(
+          roomId: p['roomId'],
+          latitude: p['latitude'],
+          longitude: p['longitude'],
+          isSos: p['isSos'],
+        );
+        _offlineRouteQueue.removeFirst();
+        _saveOfflineRouteQueue();
+      }
+    }
+    // Broadcast queue can be cleared if orphaned (no room to broadcast to)
+    _offlineQueue.clear();
+    _saveOfflineBroadcastQueue();
+  }
+
+  bool get isOffline => !_connectivityService.isConnected;
 
   void _loadOfflineRouteQueue() {
     try {
@@ -83,6 +136,29 @@ class LocationService with WidgetsBindingObserver {
       box.put(_offlineRouteQueueKey, _offlineRouteQueue.toList());
     } catch (e) {
       debugPrint('⚠️ LOCATION: failed to save offline route queue → $e');
+    }
+  }
+
+  void _loadOfflineBroadcastQueue() {
+    try {
+      final box = Hive.box(_locationCacheBox);
+      final raw = box.get(_offlineBroadcastQueueKey) as List<dynamic>?;
+      if (raw != null) {
+        for (final item in raw) {
+          _offlineQueue.addLast(Map<String, dynamic>.from(item as Map));
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ LOCATION: failed to load offline broadcast queue → $e');
+    }
+  }
+
+  void _saveOfflineBroadcastQueue() {
+    try {
+      final box = Hive.box(_locationCacheBox);
+      box.put(_offlineBroadcastQueueKey, _offlineQueue.toList());
+    } catch (e) {
+      debugPrint('⚠️ LOCATION: failed to save offline broadcast queue → $e');
     }
   }
 
@@ -118,28 +194,7 @@ class LocationService with WidgetsBindingObserver {
 
   // ── 1. Request permissions ────────────────────────────────────────────────
   Future<bool> requestLocationPermissions() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      debugPrint('❌ LOCATION: service disabled');
-      return false;
-    }
-
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        debugPrint('❌ LOCATION: permission denied');
-        return false;
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      debugPrint('❌ LOCATION: permission permanently denied');
-      return false;
-    }
-
-    debugPrint('✅ LOCATION: permission granted → $permission');
-    return true;
+    return await PermissionService.requestLocationPermissions();
   }
 
   // ── 2. Start tracking ─────────────────────────────────────────────────────
@@ -162,6 +217,9 @@ class LocationService with WidgetsBindingObserver {
     _avatarUrl = avatarUrl;
     _isPaused = false;
     debugPrint('🔄 LOCATION: starting tracking for room $roomId');
+
+    // Start P2P Mesh for offline tracking
+    _nearbyService.startP2P(roomId, displayName ?? "User");
 
     // Create broadcast channel FIRST so it's ready for self-update callbacks
     _broadcastChannel = _client.channel('room:$roomId:locations');
@@ -257,9 +315,9 @@ class LocationService with WidgetsBindingObserver {
     _broadcastTimer = null;
     _routeTimer?.cancel();
     _routeTimer = null;
-    _batteryTimer?.cancel();
     _batteryTimer = null;
     _offlineQueue.clear();
+    _saveOfflineBroadcastQueue();
     await _positionSub?.cancel();
     _positionSub = null;
     _activeRoomId = null;
@@ -283,6 +341,9 @@ class LocationService with WidgetsBindingObserver {
 
     // Stop foreground service
     await ForegroundLocationService.stopService();
+
+    // Stop P2P Mesh
+    await _nearbyService.stopP2P();
   }
 
   // ── 4. Pause / resume ─────────────────────────────────────────────────────
@@ -413,11 +474,17 @@ class LocationService with WidgetsBindingObserver {
     };
 
     if (!_connectivityService.isConnected) {
+      if (_nearbyService.isActive) {
+        // Broadcast via Nearby Connections (Mesh)
+        _nearbyService.sendPayloadToAll(payload);
+      }
+
       // Queue latest position — replace old if at capacity
       if (_offlineQueue.length >= _maxQueueSize) {
         _offlineQueue.removeFirst();
       }
       _offlineQueue.addLast(payload);
+      _saveOfflineBroadcastQueue();
       debugPrint('📦 LOCATION: queued offline (${_offlineQueue.length} items)');
       return;
     }
@@ -427,6 +494,7 @@ class LocationService with WidgetsBindingObserver {
       debugPrint('📤 LOCATION: flushing broadcast offline queue → syncing ${_offlineQueue.length} points');
       while (_offlineQueue.isNotEmpty) {
         final p = _offlineQueue.removeFirst();
+        _saveOfflineBroadcastQueue();
         if (_broadcastChannel != null) {
           try {
             await _broadcastChannel!.sendBroadcastMessage(

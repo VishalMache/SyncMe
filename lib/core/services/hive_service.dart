@@ -21,8 +21,7 @@ class HiveService {
 
   // ── Box accessors ────────────────────────────────────────────────────────
   static Box<dynamic> get appPrefs => Hive.box<dynamic>(_appPrefsBox);
-  static Box<dynamic> get locationCache =>
-      Hive.box<dynamic>(_locationCacheBox);
+  static Box<dynamic> get locationCache => Hive.box<dynamic>(_locationCacheBox);
   static Box<dynamic> get chatQueue => Hive.box<dynamic>(_chatQueueBox);
 
   // ── Onboarding flag ──────────────────────────────────────────────────────

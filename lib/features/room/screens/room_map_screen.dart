@@ -22,6 +22,7 @@ import '../widgets/pin_detail_sheet.dart';
 import '../widgets/sos_button_widget.dart';
 import '../model/room_member_model.dart';
 import '../model/room_model.dart';
+import '../../../core/widgets/network_status_banner.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/app_sizes.dart';
@@ -314,9 +315,20 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                         ),
                       ),
 
+                    // ── Network Status Banner ──
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: SafeArea(
+                        bottom: false,
+                        child: const NetworkStatusBanner(),
+                      ),
+                    ),
+
                     // ── Premium Top Bar ──
                     Positioned(
-                      top: MediaQuery.of(context).padding.top + 16,
+                      top: MediaQuery.of(context).padding.top + 40,
                       left: 20,
                       right: 20,
                       child: _TopBar(
