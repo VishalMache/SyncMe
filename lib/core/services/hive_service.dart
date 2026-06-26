@@ -16,6 +16,7 @@ class HiveService {
       Hive.openBox<dynamic>(_appPrefsBox),
       Hive.openBox<dynamic>(_locationCacheBox),
       Hive.openBox<dynamic>(_chatQueueBox),
+      Hive.openBox<dynamic>('active_room'),
     ]);
   }
 

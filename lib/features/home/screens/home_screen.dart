@@ -129,23 +129,23 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
-  Widget _buildInfoChip(IconData icon, String label) {
+  Widget _buildHeroInfoChip(IconData icon, String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.05),
+        color: Colors.black.withOpacity(0.15),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: AppColors.secondary, size: 14),
+          Icon(icon, color: Colors.white, size: 14),
           const SizedBox(width: 4),
           Text(
             label,
             style: AppTextStyles.labelSmall.copyWith(
-              color: AppColors.secondary,
-              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -288,288 +288,361 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                   child: Container(
                     color: const Color(0xFFF5F5F3), // Solid base for transparent sections
-                    child: Stack(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                // ── Bolder Warm Gradient Background (Stretches behind banners) ──
-                Positioned(
-                  top: 0, left: 0, right: 0, height: 420,
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0xFFFF7A45), // Deep vibrant bright orange
-                          Color(0xFFFF9D73), // Warm bright peach
-                          Color(0xFFF5F5F3), // Fades completely into the background color
-                        ],
-                        stops: [0.0, 0.45, 1.0],
-                      ),
+                        _buildImmersiveHero(context),
+                        const SizedBox(height: 16),
+                        _buildLiveBanner(context),
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Divider(color: Colors.grey.withOpacity(0.2), thickness: 1, height: 1),
+                        ),
+                        const SizedBox(height: 20),
+                        _buildMyGroupSection(context),
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Divider(color: Colors.grey.withOpacity(0.2), thickness: 1, height: 1),
+                        ),
+                        const SizedBox(height: 20),
+                        _buildRecentRoomsSection(context),
+                        const SizedBox(height: 100),
+                      ],
                     ),
                   ),
                 ),
-                // ── Parallax Topo Lines (Expanded coverage) ──
-                Positioned(
-                  top: 0, left: 0, right: 0, height: 420,
-                  child: AnimatedBuilder(
-                    animation: _headerParallaxController,
-                    builder: (context, _) => CustomPaint(
-                      painter: _HeaderTopoPainter(
-                        animationValue: _headerParallaxController.value,
-                      ),
-                    ),
-                  ),
-                ),
-                // ── Main Page Content ──
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildHeader(context),
-                    _buildLiveBanner(context),
-                    const SizedBox(height: 12),
-                    _buildNewRoomCard(context),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Divider(color: Colors.grey.withOpacity(0.2), thickness: 1, height: 1),
-                    ),
-                    const SizedBox(height: 20),
-                    _buildMyGroupSection(context),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Divider(color: Colors.grey.withOpacity(0.2), thickness: 1, height: 1),
-                    ),
-                    const SizedBox(height: 20),
-                    _buildRecentRoomsSection(context),
-                    const SizedBox(height: 100),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
-      ),
-    ),
-  ],
-),
       ),
     );
   }
 
-  // ── HEADER ──
-  Widget _buildHeader(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // ── Static subtle circles ──
-        Positioned(
-          right: -30, top: -20,
-          child: Container(
-            width: 140, height: 140,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withOpacity(0.1), width: 1.5),
+  // ── IMMERSIVE HERO HEADER ──
+  Widget _buildImmersiveHero(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFFF7A45), // Deep vibrant bright orange
+            Color(0xFFFF9D73), // Warm bright peach
+          ],
+        ),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(32),
+          bottomRight: Radius.circular(32),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x40FF7A45),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          // Parallax Topo Lines inside hero
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.only(
+                bottomLeft: Radius.circular(32),
+                bottomRight: Radius.circular(32),
+              ),
+              child: AnimatedBuilder(
+                animation: _topoController,
+                builder: (context, _) => CustomPaint(
+                  painter: _HeaderTopoPainter(
+                    animationValue: _headerParallaxController.value,
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        Positioned(
-          right: -10, top: 0,
-          child: Container(
-            width: 100, height: 100,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withOpacity(0.08), width: 1.5),
+          
+          // Static subtle circles
+          Positioned(
+            right: -30, top: -20,
+            child: Container(
+              width: 140, height: 140,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withOpacity(0.1), width: 1.5),
+              ),
             ),
           ),
-        ),
-        // ── Main content ──
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Combined Top Row: Greeting (Left) and Profile/Notification (Right)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Greeting section
-                  Expanded(
-                    child: BlocBuilder<ProfileBloc, ProfileState>(
+          Positioned(
+            right: -10, top: 0,
+            child: Container(
+              width: 100, height: 100,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withOpacity(0.08), width: 1.5),
+              ),
+            ),
+          ),
+          
+          // Hero Content
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Top row (Greeting + Profile/Bell)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Greeting
+                    Expanded(
+                      child: BlocBuilder<ProfileBloc, ProfileState>(
+                        builder: (context, state) {
+                          String name = 'Trekker';
+                          if (state is ProfileLoaded) name = state.user.displayName.split(' ').first;
+                          if (state is ProfileUpdating) name = state.user.displayName.split(' ').first;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${_getGreeting()},',
+                                style: AppTextStyles.bodyMedium.copyWith(
+                                  color: Colors.white.withOpacity(0.9),
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                              Text(
+                                name,
+                                style: AppTextStyles.displayMedium.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 32,
+                                  letterSpacing: -0.5,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    
+                    const SizedBox(width: 12),
+                    
+                    // Avatar & Bell
+                    BlocBuilder<ProfileBloc, ProfileState>(
                       builder: (context, state) {
-                        String name = 'Trekker';
-                        if (state is ProfileLoaded) name = state.user.displayName.split(' ').first;
-                        if (state is ProfileUpdating) name = state.user.displayName.split(' ').first;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        String? avatarUrl;
+                        if (state is ProfileLoaded) avatarUrl = state.user.avatarUrl;
+                        if (state is ProfileUpdating) avatarUrl = state.user.avatarUrl;
+                        
+                        return Row(
                           children: [
-                            Text(
-                              '${_getGreeting()},',
-                              style: AppTextStyles.bodyMedium.copyWith(
-                                color: AppColors.secondary.withOpacity(0.8),
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.5,
+                            // Notification bell
+                            AnimatedBuilder(
+                              animation: _bellController,
+                              builder: (_, __) => Transform.rotate(
+                                angle: _hasAlert
+                                    ? (math.sin(_bellController.value * math.pi * 2)) * 0.3
+                                    : 0,
+                                child: GestureDetector(
+                                  onTap: () => setState(() => _hasAlert = false),
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Icon(
+                                        Icons.notifications_rounded,
+                                        color: _hasAlert
+                                            ? Colors.white
+                                            : Colors.white.withOpacity(0.6),
+                                        size: 26,
+                                      ),
+                                      if (_hasAlert)
+                                        Positioned(
+                                          top: -2, right: -2,
+                                          child: Container(
+                                            width: 9, height: 9,
+                                            decoration: BoxDecoration(
+                                              color: Colors.redAccent,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(color: const Color(0xFFFF7A45), width: 1.5),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.red.withOpacity(0.5),
+                                                  blurRadius: 4,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
-                            Text(
-                              name,
-                              style: AppTextStyles.displayMedium.copyWith(
-                                color: AppColors.secondary,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 32,
-                                letterSpacing: -0.5,
+                            const SizedBox(width: 16),
+                            // Avatar
+                            GestureDetector(
+                              onTap: () async {
+                                await context.push('/profile');
+                                if (context.mounted) context.read<GroupBloc>().add(const GroupsLoadRequested());
+                              },
+                              child: Container(
+                                width: 46, height: 46,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white.withOpacity(0.5), width: 2),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.12),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: ClipOval(
+                                  child: avatarUrl != null
+                                      ? Image.network(
+                                          avatarUrl, 
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => _defaultAvatar(),
+                                        )
+                                      : _defaultAvatar(),
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         );
                       },
                     ),
-                  ),
-                  
-                  const SizedBox(width: 12),
-
-                  // Avatar + Notification Bell section
-                  BlocBuilder<ProfileBloc, ProfileState>(
-                    builder: (context, state) {
-                      String? avatarUrl;
-                      if (state is ProfileLoaded) avatarUrl = state.user.avatarUrl;
-                      if (state is ProfileUpdating) avatarUrl = state.user.avatarUrl;
-                      
-                      return Row(
-                        children: [
-                          // Notification bell
-                          AnimatedBuilder(
-                            animation: _bellController,
-                            builder: (_, __) => Transform.rotate(
-                              angle: _hasAlert
-                                  ? (math.sin(_bellController.value * math.pi * 2)) * 0.3
-                                  : 0,
-                              child: GestureDetector(
-                                onTap: () => setState(() => _hasAlert = false),
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    Icon(
-                                      Icons.notifications_rounded,
-                                      color: _hasAlert
-                                          ? AppColors.secondary
-                                          : AppColors.secondary.withOpacity(0.6),
-                                      size: 26,
-                                    ),
-                                    if (_hasAlert)
-                                      Positioned(
-                                        top: -2, right: -2,
-                                        child: Container(
-                                          width: 9, height: 9,
-                                          decoration: BoxDecoration(
-                                            color: Colors.redAccent,
-                                            shape: BoxShape.circle,
-                                            border: Border.all(color: const Color(0xFFFF7A45), width: 1.5),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Colors.red.withOpacity(0.5),
-                                                blurRadius: 4,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          // Avatar circle
-                          GestureDetector(
-                            onTap: () async {
-                              await context.push('/profile');
-                              if (context.mounted) context.read<GroupBloc>().add(const GroupsLoadRequested());
-                            },
-                            child: Container(
-                              width: 46, height: 46,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.secondary.withOpacity(0.5), width: 2),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.12),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
-                              ),
-                              child: ClipOval(
-                                child: avatarUrl != null
-                                    ? Image.network(
-                                        avatarUrl, 
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) => _defaultAvatar(),
-                                      )
-                                    : _defaultAvatar(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ),
-              
-              const SizedBox(height: 10),
-              
-              // Information List (Weather, Location, Quote)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                  ],
+                ),
+                
+                const SizedBox(height: 24),
+                
+                // Weather / Location Info Chips
+                Row(
+                  children: [
+                    _buildHeroInfoChip(Icons.my_location_rounded, _coordinates),
+                    const SizedBox(width: 8),
+                    _buildHeroInfoChip(Icons.terrain_rounded, _altitude),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _buildHeroInfoChip(Icons.wb_sunny_rounded, _temperature),
+                    const SizedBox(width: 8),
+                    _buildHeroInfoChip(Icons.wb_twilight_rounded, _sunInfo),
+                  ],
+                ),
+                
+                const SizedBox(height: 16),
+                
+                // Quote
+                GestureDetector(
+                  onTap: () => _fetchQuote(),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildInfoChip(Icons.my_location_rounded, _coordinates),
+                      Icon(Icons.format_quote_rounded, color: Colors.white.withOpacity(0.7), size: 18),
                       const SizedBox(width: 8),
-                      _buildInfoChip(Icons.terrain_rounded, _altitude),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _buildInfoChip(Icons.wb_sunny_rounded, _temperature),
-                      const SizedBox(width: 8),
-                      _buildInfoChip(Icons.wb_twilight_rounded, _sunInfo),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // Tappable Quote
-                  GestureDetector(
-                    onTap: () => _fetchQuote(),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.format_quote_rounded, color: AppColors.onSurfaceMuted, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _currentQuote,
-                            style: AppTextStyles.bodyMedium.copyWith(
-                              color: AppColors.secondary.withOpacity(0.8),
-                              fontWeight: FontWeight.w500,
-                              fontStyle: FontStyle.italic,
-                            ),
+                      Expanded(
+                        child: Text(
+                          _currentQuote,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: Colors.white.withOpacity(0.9),
+                            fontWeight: FontWeight.w500,
+                            fontStyle: FontStyle.italic,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
+                ),
+                
+                const SizedBox(height: 28),
+                
+                // Action Buttons
+                Row(
+                  children: [
+                    // Create Group
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => context.push('/group/create'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.1),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.add_circle_outline_rounded, color: AppColors.primary, size: 20),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Create Group',
+                                style: AppTextStyles.labelLarge.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Join
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _showJoinSheet(context),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white.withOpacity(0.5), width: 1),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.login_rounded, color: Colors.white, size: 20),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Join',
+                                style: AppTextStyles.labelLarge.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -606,7 +679,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         return Center(
           child: GestureDetector(
             onTap: () {
-              context.push('/room/${activeRoom!.id}/map');
+              context.push('/room/${activeRoom!.id}/map', extra: activeRoom);
             },
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 20),
@@ -646,131 +719,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  // ── NEW ROOM CARD ──
-  Widget _buildNewRoomCard(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: GestureDetector(
-        onTap: () => context.push('/group/create'),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            width: double.infinity,
-            height: 95, // Slightly more compact
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFFF9A6C), Color(0xFFFF6B35)],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              ),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.5),
-                  blurRadius: 25,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: Stack(
-              children: [
-                // Topographic contour lines
-                Positioned.fill(
-                  child: AnimatedBuilder(
-                    animation: _topoController,
-                    builder: (context, child) {
-                      return CustomPaint(
-                        painter: _TopoPainter(animationValue: _topoController.value),
-                      );
-                    },
-                  ),
-                ),
-                // Content
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Center(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // New Room button
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.9),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.white, width: 1.5),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      'Create Group',
-                                      style: AppTextStyles.labelLarge.copyWith(
-                                        color: AppColors.primary,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    color: AppColors.primary,
-                                    size: 18,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        // Invite Group button
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: () {
-                              _showJoinSheet(context);
-                            },
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.9),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.white, width: 1.5),
-                              ),
-                              child: Text(
-                                'Join',
-                                style: AppTextStyles.labelLarge.copyWith(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+
 
   // ── MY GROUP SECTION ──
   Widget _buildMyGroupSection(BuildContext context) {

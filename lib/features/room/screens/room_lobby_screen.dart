@@ -111,7 +111,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
           );
           // Reload recent rooms just in case
           context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
-          context.go('/');
+          context.go('/home');
         } else if (state is RoomError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

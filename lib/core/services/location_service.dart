@@ -93,12 +93,14 @@ class LocationService with WidgetsBindingObserver {
     });
 
     // Listen for foreground task heartbeats — forces broadcast when Dart timers are throttled
-    FlutterForegroundTask.receivePort?.listen((data) {
-      if (data == 'broadcast_ping' && _activeRoomId != null) {
-        debugPrint('📡 LOCATION: foreground task ping → forcing broadcast');
-        _broadcastLocation(force: true);
-      }
-    });
+    FlutterForegroundTask.addTaskDataCallback(_onReceiveTaskData);
+  }
+
+  void _onReceiveTaskData(Object data) {
+    if (data == 'broadcast_ping' && _activeRoomId != null) {
+      debugPrint('📡 LOCATION: foreground task ping → forcing broadcast');
+      _broadcastLocation(force: true);
+    }
   }
 
   // Flush route queue if we came online after tracking was stopped
@@ -227,8 +229,14 @@ class LocationService with WidgetsBindingObserver {
     // Request battery optimization exemption + notification permission (critical for OEM phones)
     await ForegroundLocationService.requestPermissions();
 
-    // Start foreground service FIRST
-    await ForegroundLocationService.startService(roomName);
+    // Save refresh token so the background isolate can restore the auth session
+    final session = _client.auth.currentSession;
+    if (session != null) {
+      await FlutterForegroundTask.saveData(key: 'sb_refresh_token', value: session.refreshToken ?? '');
+    }
+
+    // Start foreground service FIRST — passes roomId into the background isolate
+    await ForegroundLocationService.startService(roomId, roomName);
 
     _activeRoomId = roomId;
     _displayName = displayName;
@@ -356,6 +364,8 @@ class LocationService with WidgetsBindingObserver {
 
     // Clear persisted active room
     _clearActiveRoom();
+
+    FlutterForegroundTask.removeTaskDataCallback(_onReceiveTaskData);
 
     // Stop foreground service
     await ForegroundLocationService.stopService();

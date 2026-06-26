@@ -24,6 +24,8 @@ import 'features/sos/bloc/sos_bloc.dart';
 import 'features/chat/bloc/chat_bloc.dart';
 import 'features/chat/repository/chat_repository.dart';
 import 'core/services/deep_link_service.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+
 class SyncMeApp extends StatefulWidget {
   const SyncMeApp({super.key});
 
@@ -178,6 +180,9 @@ class _SyncMeAppState extends State<SyncMeApp> {
         RepositoryProvider<RouteRepository>.value(
           value: _routeRepository,
         ),
+        RepositoryProvider<RoomRepository>.value(
+          value: _roomRepository,
+        ),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -190,17 +195,19 @@ class _SyncMeAppState extends State<SyncMeApp> {
         BlocProvider<MapBloc>.value(value: _mapBloc),
         BlocProvider<SosBloc>.value(value: _sosBloc),
       ],
-      child: MaterialApp.router(
-        title: 'SyncMe',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
-        routerConfig: _router,
-        builder: (context, child) {
-          return OfflineBanner(
-            connectivityService: _connectivityService,
-            child: child!,
-          );
-        },
+      child: WithForegroundTask(
+        child: MaterialApp.router(
+          title: 'SyncMe',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          routerConfig: _router,
+          builder: (context, child) {
+            return OfflineBanner(
+              connectivityService: _connectivityService,
+              child: child!,
+            );
+          },
+        ),
       ),
       ),
     );

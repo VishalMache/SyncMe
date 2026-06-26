@@ -233,11 +233,32 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
         return;
       }
       
+      // Compute full time range
+      String timeRangeStr = '--:--';
+      DateTime? earliest, latest;
+      for (final log in _logs) {
+        if (log.path.isEmpty) continue;
+        final firstTs = DateTime.tryParse(log.path.first['ts'] as String? ?? '');
+        final lastTs = DateTime.tryParse(log.path.last['ts'] as String? ?? '');
+        if (firstTs != null && (earliest == null || firstTs.isBefore(earliest))) earliest = firstTs;
+        if (lastTs != null && (latest == null || lastTs.isAfter(latest))) latest = lastTs;
+      }
+      if (earliest != null && latest != null) {
+        final startLocal = earliest.toLocal();
+        final endLocal = latest.toLocal();
+        timeRangeStr = '${startLocal.hour.toString().padLeft(2, '0')}:${startLocal.minute.toString().padLeft(2, '0')} - ${endLocal.hour.toString().padLeft(2, '0')}:${endLocal.minute.toString().padLeft(2, '0')}';
+      }
+
+      // Compute full distance
+      double fullDistance = 0.0;
+      for (final path in _decodedRoutes.values) {
+        fullDistance += RouteUtils.calculateTotalDistance(path);
+      }
+      final fullDistanceStr = '${(fullDistance / 1000.0).toStringAsFixed(1)} km';
+
       // 2. Prepare text
-      final distance = _currentDistance.value;
-      final duration = _currentDuration.value;
       final members = _decodedRoutes.length;
-      final text = 'Check out my trek on SyncUp!\nRoute: ${widget.roomName}\nDistance: $distance\nDuration: $duration\nMembers: $members';
+      final text = 'Check out my trek on SyncUp!\nRoute: ${widget.roomName}\nDistance: $fullDistanceStr\nTime: $timeRangeStr\nMembers: $members';
       
       // 3. Share using share_plus
       final xFile = XFile.fromData(
@@ -258,8 +279,10 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
     if (_decodedRoutes.isEmpty) return;
 
     final isPlaying = _isPlaying.value;
-    final sourceRoutes = (isPlaying || tick > 0) ? _getPlaybackRoutes(tick) : _decodedRoutes;
-    final sourceTick = (isPlaying || tick > 0) ? tick.floor() : _maxPlaybackTicks;
+    // When tick==0 and not playing (initial full-route view), show full path stats.
+    // When tick>0 or actively playing, show stats up to the current playback position.
+    final isScrubbing = isPlaying || tick > 0;
+    final sourceRoutes = isScrubbing ? _getPlaybackRoutes(tick) : _decodedRoutes;
 
     double totalMeters = 0;
     int sosCount = 0;
@@ -272,16 +295,24 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
 
     for (final log in _logs) {
       if (log.path.isEmpty) continue;
-      final currentIdx = sourceTick < log.path.length ? sourceTick : log.path.length - 1;
+
+      // If scrubbing: use the playback tick clamped to this log's length.
+      // If showing full route: use the actual last index of this log.
+      final int currentIdx = isScrubbing
+          ? (tick.floor() < log.path.length ? tick.floor() : log.path.length - 1)
+          : log.path.length - 1;
+
       if (currentIdx >= 0) {
         for (int i = 0; i <= currentIdx; i++) {
           if (log.path[i]['sos'] == true) sosCount++;
         }
       }
+
       final start = DateTime.tryParse(log.path.first['ts'] as String? ?? '');
       if (start != null) {
         if (firstTs == null || start.isBefore(firstTs)) firstTs = start;
       }
+
       if (currentIdx >= 0) {
         final current = DateTime.tryParse(log.path[currentIdx]['ts'] as String? ?? '');
         if (current != null) {
@@ -294,15 +325,14 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
     _currentSos.value = sosCount.toString();
     
     if (firstTs != null && currentTs != null) {
-      final dur = currentTs.difference(firstTs);
-      _currentDuration.value = dur.inHours > 0 
-          ? '${dur.inHours}h ${dur.inMinutes % 60}m'
-          : '${dur.inMinutes}m';
-      final local = currentTs.toLocal();
-      _currentTime.value = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+      final startLocal = firstTs.toLocal();
+      final currentLocal = currentTs.toLocal();
+      final timeStr = '${startLocal.hour.toString().padLeft(2, '0')}:${startLocal.minute.toString().padLeft(2, '0')} - ${currentLocal.hour.toString().padLeft(2, '0')}:${currentLocal.minute.toString().padLeft(2, '0')}';
+      _currentDuration.value = timeStr;
+      _currentTime.value = timeStr;
     } else {
-      _currentDuration.value = '0m';
-      _currentTime.value = '--:--';
+      _currentDuration.value = '--:-- - --:--';
+      _currentTime.value = '--:-- - --:--';
     }
   }
 
@@ -338,6 +368,8 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
   }
 
   Set<Polyline> _buildPolylines(double tick, bool isPlaying) {
+    // Show full decoded routes when at tick 0 and not playing (static history view).
+    // Use playback-sliced routes when scrubbing or playing.
     final source = (isPlaying || tick > 0) ? _getPlaybackRoutes(tick) : _decodedRoutes;
     final Set<Polyline> lines = {};
 
@@ -523,7 +555,7 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
                                     const SizedBox(height: 4),
                                     ValueListenableBuilder<String>(
                                       valueListenable: _currentDuration,
-                                      builder: (context, duration, _) {
+                                      builder: (context, timeRange, _) {
                                         final dateStr = _roomStartedAt != null
                                             ? '${_roomStartedAt!.toLocal().day}/${_roomStartedAt!.toLocal().month}/${_roomStartedAt!.toLocal().year}'
                                             : (_logs.isNotEmpty && _logs.first.path.isNotEmpty)
@@ -535,7 +567,7 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
                                             const SizedBox(width: 8),
                                             Container(width: 6, height: 6, decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.5), shape: BoxShape.circle)),
                                             const SizedBox(width: 8),
-                                            Text('$duration Total', style: const TextStyle(color: Color(0xFF7F8C8D), fontSize: 14)),
+                                            Text(timeRange, style: const TextStyle(color: Color(0xFF7F8C8D), fontSize: 14)),
                                           ],
                                         );
                                       }

@@ -10,6 +10,8 @@ import 'core/constants/supabase_constants.dart';
 import 'core/services/hive_service.dart';
 import 'core/services/foreground_location_service.dart';
 
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+
 // Must be top-level — handles FCM messages when app is terminated/background
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -19,6 +21,9 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Required for flutter_foreground_task v8+
+  FlutterForegroundTask.initCommunicationPort();
 
   // Load .env if available (for local dev), but don't fail if missing (production)
   try {
