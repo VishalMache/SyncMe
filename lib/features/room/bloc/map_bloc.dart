@@ -221,7 +221,17 @@ class MapBloc extends Bloc<MapEvent, MapState> {
       _channel = null;
     }
     _avatarCache.clear();
-    emit(const MapState());
+    _members.clear();
+    // Preserve myLatLng so the map can center correctly on re-entry.
+    // Only clear live-session data (markers, rawLocations).
+    emit(state.copyWith(
+      markers: const {},
+      rawLocations: const {},
+      followMyLocation: true,
+      isPaused: false,
+      isSos: false,
+      knownMemberCount: 0,
+    ));
   }
 
   void _onCameraFollowToggled(
