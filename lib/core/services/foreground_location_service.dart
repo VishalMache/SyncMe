@@ -181,17 +181,6 @@ class _LocationTaskHandler extends TaskHandler {
       );
       _supabase = Supabase.instance.client;
 
-      // Use the refresh token to restore a fresh authenticated session
-      final refreshToken = await FlutterForegroundTask.getData<String>(key: 'sb_refresh_token');
-      if (refreshToken != null && refreshToken.isNotEmpty) {
-        try {
-          await _supabase!.auth.setSession(refreshToken);
-          debugPrint('✅ FOREGROUND TASK: auth session restored via refresh token');
-        } catch (e) {
-          debugPrint('⚠️ FOREGROUND TASK: could not restore session: $e');
-        }
-      }
-
       _supabaseReady = _supabase?.auth.currentUser != null;
       if (_supabaseReady) {
         debugPrint('✅ FOREGROUND TASK: Supabase initialized and authenticated as ${_supabase!.auth.currentUser!.id}');

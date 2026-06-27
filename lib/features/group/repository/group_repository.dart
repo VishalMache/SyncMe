@@ -112,7 +112,8 @@ class GroupRepository {
 
       debugPrint('✅ GROUP: fetched ${response.length} members for $groupId');
 
-      return response.map<MemberModel>((row) {
+      final List<MemberModel> members = [];
+      for (final row in response) {
         final dynamic userDataRaw = row['users'];
         Map<String, dynamic> userData = {};
 
@@ -123,14 +124,35 @@ class GroupRepository {
         }
 
         // Merge user details into the member model
-        final displayName = userData['display_name'] as String?;
-        return MemberModel.fromJson({
+        String? displayName = userData['display_name'] as String?;
+        String? avatarUrl = userData['avatar_url'] as String?;
+        String? phone = userData['phone'] as String?;
+
+        if ((displayName == null || displayName.isEmpty) && row['user_id'] != null) {
+          try {
+            final profile = await _client
+                .from('users')
+                .select('display_name, avatar_url, phone')
+                .eq('id', row['user_id'] as String)
+                .maybeSingle();
+            if (profile != null) {
+              displayName = profile['display_name'] as String?;
+              avatarUrl = profile['avatar_url'] as String?;
+              phone = profile['phone'] as String?;
+            }
+          } catch (e) {
+            debugPrint('⚠️ GROUP: profile fallback failed for ${row['user_id']} → $e');
+          }
+        }
+
+        members.add(MemberModel.fromJson({
           ...row,
           'display_name': (displayName == null || displayName.isEmpty) ? 'SyncUp User' : displayName,
-          'avatar_url': userData['avatar_url'],
-          'phone': userData['phone'],
-        });
-      }).toList();
+          'avatar_url': avatarUrl,
+          'phone': phone,
+        }));
+      }
+      return members;
     } catch (e) {
       debugPrint('❌ GROUP: getGroupMembers failed → $e');
       rethrow;

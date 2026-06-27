@@ -325,6 +325,9 @@ class LocationService with WidgetsBindingObserver {
 
     // Broadcast immediately on start (now channel is ready)
     await _broadcastLocation(force: true);
+
+    // Append initial route point to DB immediately
+    await _appendRoutePoint();
   }
 
   // ── Handle self-location update for local callbacks ───────────────────────

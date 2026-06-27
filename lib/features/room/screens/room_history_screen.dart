@@ -579,7 +579,7 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
                                       children: [
                                         _StatCard(icon: Icons.location_on_rounded, label: 'DIST', valueNotifier: _currentDistance),
                                         _StatCard(icon: Icons.timer_rounded, label: 'TIME', valueNotifier: _currentTime),
-                                        _StatCard(icon: Icons.group_rounded, label: 'MEMB', value: '${_decodedRoutes.length}'),
+                                        _StatCard(icon: Icons.group_rounded, label: 'MEMB', value: '${_members.length}'),
                                         _StatCard(icon: Icons.emergency_rounded, label: 'SOS', valueNotifier: _currentSos, isAlertNotifier: _currentSos),
                                       ],
                                     ),
@@ -625,7 +625,7 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
                                       ],
                                     ),
                                     const SizedBox(height: AppSizes.spacingM),
-                                    ..._decodedRoutes.keys.map((uid) {
+                                    ..._members.keys.map((uid) {
                                        final color = _getColor(uid);
                                        final name = _getDisplayName(uid);
                                        final distance = _getMemberDistance(uid);

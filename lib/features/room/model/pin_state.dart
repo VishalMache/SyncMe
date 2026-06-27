@@ -14,7 +14,7 @@ enum PinState {
 }
 
 extension PinStateX on PinState {
-  static const _offlineThreshold = Duration(seconds: 30);
+  static const _offlineThreshold = Duration(minutes: 2);
 
   /// Resolve pin state from a broadcast payload.
   static PinState from({

@@ -159,14 +159,41 @@ class RoomRepository {
         .eq('room_id', roomId)
         .isFilter('left_at', null);
 
-    return response.map<RoomMemberModel>((row) {
+    final List<RoomMemberModel> members = [];
+    for (final row in response) {
+      // Try the FK join first
       final userData = row['users'] as Map<String, dynamic>? ?? {};
-      return RoomMemberModel.fromJson({
-        ...row,
-        'display_name': userData['display_name'],
-        'avatar_url': userData['avatar_url'],
-      });
-    }).toList();
+      String? displayName = userData['display_name'] as String?;
+      String? avatarUrl = userData['avatar_url'] as String?;
+
+      // Fallback: if join returned nothing, fetch profile directly
+      if ((displayName == null || displayName.isEmpty) && row['user_id'] != null) {
+        try {
+          final profile = await _client
+              .from('users')
+              .select('display_name, avatar_url')
+              .eq('id', row['user_id'] as String)
+              .maybeSingle();
+          if (profile != null) {
+            displayName = profile['display_name'] as String?;
+            avatarUrl = profile['avatar_url'] as String?;
+          }
+        } catch (e) {
+          debugPrint('⚠️ ROOM: profile fallback failed for ${row['user_id']} → $e');
+        }
+      }
+
+      try {
+        members.add(RoomMemberModel.fromJson({
+          ...row,
+          'display_name': displayName,
+          'avatar_url': avatarUrl,
+        }));
+      } catch (e) {
+        debugPrint('⚠️ ROOM: member parse error → $e');
+      }
+    }
+    return members;
   }
 
   // ── 7. Start room (creator only) ─────────────────────────────────────────
@@ -232,7 +259,7 @@ class RoomRepository {
       },
     );
 
-    // Listen to member joins
+    // Listen to member joins (INSERT)
     channel.onPostgresChanges(
       event: PostgresChangeEvent.insert,
       schema: 'public',
@@ -244,6 +271,23 @@ class RoomRepository {
       ),
       callback: (payload) async {
         debugPrint('🔄 ROOM: member joined');
+        final members = await getRoomMembers(roomId);
+        onMembersUpdate(members);
+      },
+    );
+
+    // Listen to member updates (e.g., left_at set when member leaves)
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.update,
+      schema: 'public',
+      table: 'room_members',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'room_id',
+        value: roomId,
+      ),
+      callback: (payload) async {
+        debugPrint('🔄 ROOM: member updated');
         final members = await getRoomMembers(roomId);
         onMembersUpdate(members);
       },
