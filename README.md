@@ -1,17 +1,18 @@
-# syncmeup
+# SyncUp (Flutter App)
 
-A new Flutter project.
+This directory contains the Flutter source code for the **SyncUp** mobile application.
 
-## Getting Started
+SyncUp is a real-time location-sharing and group coordination app built with Flutter, Supabase, Firebase, and Google Maps.
 
-This project is a starting point for a Flutter application.
+## Documentation
 
-A few resources to get you started if this is your first Flutter project:
+Please refer to the [Main Project README](../README.md) located in the parent directory for complete details regarding:
+- Project features and current phase status
+- Technology stack and architecture
+- Getting started and running the application
+- Backend database schema and Supabase configurations
+- Folder structure
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+---
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+*This project is a starting point for a Flutter application.*
