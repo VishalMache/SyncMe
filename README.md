@@ -1,6 +1,8 @@
-# SyncUp 📍
+# SyncMe 📍
 
-SyncUp is a real-time location-sharing and group coordination app built with Flutter. It is designed for friends, families, and teams (like trekkers, travelers, or event organizers) to stay connected during trips or events. SyncUp allows users to create groups, initiate active "rooms" (events), and share their live location with room members. 
+SyncMe is a real-time location-sharing and group coordination app built with Flutter. It is designed for friends, families, and teams (like trekkers, travelers, or event organizers) to stay connected during trips or events. SyncMe allows users to create groups, initiate active "rooms" (events), and share their live location with room members. 
+
+The project is currently completed up to **Phase 2** (Auth, Groups, Rooms, and Lobbies) and is ready for **Phase 3** (Live Location).
 
 ---
 
@@ -28,7 +30,7 @@ SyncUp is a real-time location-sharing and group coordination app built with Flu
 
 ## 🛠️ Technology Stack
 
-SyncUp uses a client-heavy architecture, leveraging powerful Backend-as-a-Service tools to minimize server maintenance.
+SyncMe uses a client-heavy architecture, leveraging powerful Backend-as-a-Service tools to minimize server maintenance.
 
 - **Frontend:** Flutter (Dart)
 - **State Management:** BLoC / Cubit (`flutter_bloc`), Freezed (for immutable models)
@@ -110,3 +112,10 @@ You will need to ensure the following configuration files are present and valid:
 - **Row Level Security (RLS):** Enabled on all tables (`users`, `groups`, `group_members`, `rooms`, `room_members`).
 - **Infinite Recursion Prevention:** Uses PostgreSQL `SECURITY DEFINER` functions to check membership without recursive policy loops.
 - **RPCs:** Invite codes and room status transitions are strictly handled server-side via PostgreSQL RPC functions (e.g., `generate_group_invite`, `transition_room_status`).
+
+---
+
+## 📝 Documentation
+- Project constraints and technical specifications are extensively documented in `SyncUp_TRD_v1.0.docx` / `TRD_text.txt`.
+- Design constraints and UI specifications can be found in `SyncUp_UI_DesignSystem_v1.0.pdf`.
+- Session summaries and architecture decisions are logged in `SYNCUP_SESSION_SUMMARY.md`.
