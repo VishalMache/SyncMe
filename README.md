@@ -2,8 +2,6 @@
 
 SyncMe is a real-time location-sharing and group coordination app built with Flutter. It is designed for friends, families, and teams (like trekkers, travelers, or event organizers) to stay connected during trips or events. SyncMe allows users to create groups, initiate active "rooms" (events), and share their live location with room members. 
 
-The project is currently completed up to **Phase 2** (Auth, Groups, Rooms, and Lobbies) and is ready for **Phase 3** (Live Location).
-
 ---
 
 ## 🚀 Features
