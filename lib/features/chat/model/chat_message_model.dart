@@ -26,7 +26,10 @@ class ChatMessageModel extends Equatable {
       id: json['id'] as String,
       roomId: json['room_id'] as String,
       senderId: json['sender_id'] as String,
-      senderName: json['sender_name'] as String? ?? 'User',
+      senderName: switch (json['sender_name']) {
+        final String name when name.trim().isNotEmpty => name,
+        _ => 'Member',
+      },
       content: json['content'] as String,
       timestamp: DateTime.parse(json['created_at'] as String).toLocal(),
       status: status,

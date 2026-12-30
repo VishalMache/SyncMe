@@ -1,12 +1,17 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Internet & Network -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <!-- Location -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- The nearby plugin limits this to Android 10+. Older phones need it too. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+        tools:remove="android:minSdkVersion"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <!-- Sharing always starts in the open app and runs in a foreground service,
+         so background location is not needed. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
 
     <!-- Foreground Service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -17,7 +22,7 @@
 
     <!-- Other -->
     <uses-permission android:name="android.permission.VIBRATE"/>
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
     <!-- Nearby Connections -->
@@ -37,6 +42,7 @@
     <application
         android:label="SyncMe"
         android:name="${applicationName}"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher">
 
         <activity
@@ -70,7 +76,7 @@
             </intent-filter>
 
             <!-- Deep links: group invite + room join (custom URI scheme) -->
-            <intent-filter android:autoVerify="true">
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
@@ -94,6 +100,20 @@
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:foregroundServiceType="location"
             android:exported="false"/>
+
+        <!-- Android 14+ does not allow a location service to start from the
+             background, so the plugin's automatic restarts would only crash. -->
+        <receiver
+            android:name="com.pravera.flutter_foreground_task.service.RebootReceiver"
+            tools:node="remove"/>
+        <receiver
+            android:name="com.pravera.flutter_foreground_task.service.RestartReceiver"
+            tools:node="remove"/>
+
+        <!-- Links are handled by app_links and supabase_flutter. -->
+        <meta-data
+            android:name="flutter_deeplinking_enabled"
+            android:value="false"/>
 
         <meta-data
             android:name="flutterEmbedding"

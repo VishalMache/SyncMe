@@ -3,12 +3,12 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/utils/image_picker_util.dart';
 import '../bloc/group_bloc.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/constants/app_sizes.dart';
 import '../../../core/widgets/app_inputs.dart';
 
 class CreateGroupScreen extends StatefulWidget {
@@ -68,15 +68,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Group "${state.group.name}" created!')),
           );
-          context.go('/group/${state.group.id}');
+          context.openFromHome('/group/${state.group.id}');
         } else if (state is GroupError) {
           setState(() => _isSubmitting = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.message),
-              backgroundColor: AppColors.error,
-            ),
-          );
         }
       },
       child: Scaffold(

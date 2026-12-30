@@ -8,9 +8,7 @@ import '../../../features/profile/bloc/profile_bloc.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/constants/app_sizes.dart';
 import '../../../core/widgets/app_inputs.dart';
-import '../../../core/widgets/app_buttons.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
@@ -80,6 +78,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     return BlocListener<ProfileBloc, ProfileState>(
       listener: (context, state) {
         if (state is ProfileUpdateSuccess) {
+          // A new photo saves itself. Stay here, the form may have changes.
+          if (!_isSubmitting) return;
           setState(() => _isSubmitting = false);
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated!')));
           context.pop();

@@ -1,17 +1,13 @@
 // lib/features/group/screens/manage_members_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../bloc/group_bloc.dart';
 import '../model/member_model.dart';
 import '../../../core/widgets/shimmer_loading.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/constants/app_sizes.dart';
-import '../../../core/constants/app_radii.dart';
-import '../../../core/widgets/app_inputs.dart';
-import '../../../core/widgets/app_cards.dart';
-import '../../../core/widgets/app_badges.dart';
 import '../../../core/widgets/empty_state.dart';
 
 class ManageMembersScreen extends StatefulWidget {
@@ -66,7 +62,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
           child: GestureDetector(
             onTap: () {
-              // Action to invite members
+              context.push('/group/${widget.groupId}/invite');
             },
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 18),
@@ -221,7 +217,6 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
 
     if (confirmed == true && context.mounted) {
       context.read<GroupBloc>().add(GroupMemberRemoveRequested(groupId: widget.groupId, userId: member.userId));
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${member.displayName ?? 'Member'} removed')));
     }
   }
 }
@@ -285,7 +280,7 @@ class _MemberTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'SyncUp User' : member.displayName!,
+                  (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'SyncMe User' : member.displayName!,
                   style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary),
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                 ),

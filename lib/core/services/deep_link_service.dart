@@ -1,111 +1,61 @@
 import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
-import 'package:go_router/go_router.dart';
 import '../../features/group/bloc/group_bloc.dart';
 import '../../features/room/bloc/room_bloc.dart';
 
-/// Handles incoming deep links for group invites and room joins.
+/// Joins the group or room of an opened invite link:
 ///
-/// Supports TWO URI formats:
-/// 1. Custom scheme:  com.syncup.app://join/group/{code}
-///                    com.syncup.app://join/room/{code}
-/// 2. App Links:      https://syncup.app/join/group/{token}
-///                    https://syncup.app/join/room/{token}
+///   com.syncup.app://join/group/{code}   https://syncup.app/join/group/{code}
+///   com.syncup.app://join/room/{code}    https://syncup.app/join/room/{code}
 ///
-/// Auth callbacks (com.syncup.app://login-callback/) are ignored here
-/// because Supabase's internal handler already processes them.
+/// Sign-in callbacks are handled by Supabase and ignored here.
 class DeepLinkService {
-  final GoRouter router;
   final GroupBloc groupBloc;
   final RoomBloc roomBloc;
-
-  late final AppLinks _appLinks;
+  final _appLinks = AppLinks();
   StreamSubscription<Uri>? _sub;
+  Uri? _last;
+  DateTime _lastTime = DateTime(2000);
 
-  DeepLinkService({
-    required this.router,
-    required this.groupBloc,
-    required this.roomBloc,
-  }) {
-    _appLinks = AppLinks();
-  }
+  DeepLinkService({required this.groupBloc, required this.roomBloc});
 
-  /// Initialize deep link handling for both cold-start and warm-start scenarios.
+  /// Call after sign-in, because joining needs an account.
   Future<void> init() async {
-    // 1. Handle cold start — app was launched by tapping a deep link
-    try {
-      final initialUri = await _appLinks.getInitialLink();
-      if (initialUri != null) {
-        debugPrint('🔗 DEEPLINK: cold start → $initialUri');
-        _processUri(initialUri);
-      }
-    } catch (e) {
-      debugPrint('⚠️ DEEPLINK: failed to get initial link → $e');
-    }
-
-    // 2. Handle warm start — app is already running (background/foreground)
-    _sub = _appLinks.uriLinkStream.listen(
-      (Uri uri) {
-        debugPrint('🔗 DEEPLINK: warm start → $uri');
-        _processUri(uri);
-      },
-      onError: (err) {
-        debugPrint('⚠️ DEEPLINK: stream error → $err');
-      },
-    );
+    if (_sub != null) return;
+    _sub = _appLinks.uriLinkStream.listen(_open,
+        onError: (Object e) => debugPrint('Link could not be read: $e'));
+    final initial = await _appLinks.getInitialLink();
+    if (initial != null) _open(initial);
   }
 
-  /// Route the incoming URI to the correct Bloc action.
-  void _processUri(Uri uri) {
-    debugPrint('🔗 DEEPLINK: processing → scheme=${uri.scheme} '
-        'host=${uri.host} path=${uri.path} '
-        'segments=${uri.pathSegments}');
-
-    // ── Ignore Supabase auth callbacks ──────────────────────────────────
-    // com.syncup.app://login-callback/  — handled by Supabase SDK internally
-    if (uri.host == 'login-callback') {
-      debugPrint('🔗 DEEPLINK: ignoring login-callback (handled by Supabase)');
-      return;
-    }
-
-    // ── Custom scheme: com.syncup.app://join/{type}/{code} ──────────────
-    if (uri.scheme == 'com.syncup.app' && uri.host == 'join') {
-      final segments = uri.pathSegments;
-      if (segments.length >= 2) {
-        _handleJoin(type: segments[0], value: segments[1]);
-      }
-      return;
-    }
-
-    // ── App Links: https://syncup.app/join/{type}/{token} ───────────────
-    if ((uri.scheme == 'https' || uri.scheme == 'http') &&
-        uri.host == 'syncup.app') {
-      final segments = uri.pathSegments;
-      // Expected: ['join', 'group', '{token}'] or ['join', 'room', '{token}']
-      if (segments.length >= 3 && segments[0] == 'join') {
-        _handleJoin(type: segments[1], value: segments[2]);
-      }
-      return;
-    }
-
-    debugPrint('🔗 DEEPLINK: unrecognised URI — ignoring');
-  }
-
-  /// Dispatch a group or room join action via the appropriate Bloc.
-  void _handleJoin({required String type, required String value}) {
-    if (type == 'group') {
-      debugPrint('🔗 DEEPLINK: auto-joining group → $value');
-      groupBloc.add(GroupJoinByCodeRequested(value));
-    } else if (type == 'room') {
-      debugPrint('🔗 DEEPLINK: auto-joining room → $value');
-      roomBloc.add(RoomJoinByCodeRequested(value));
-    } else {
-      debugPrint('🔗 DEEPLINK: unknown join type "$type" — ignoring');
+  void _open(Uri uri) {
+    // The link that started the app can arrive twice.
+    final now = DateTime.now();
+    if (uri == _last && now.difference(_lastTime).inSeconds < 5) return;
+    _last = uri;
+    _lastTime = now;
+    switch (parseInvite(uri)) {
+      case ('group', final code):
+        groupBloc.add(GroupJoinByCodeRequested(code));
+      case ('room', final code):
+        roomBloc.add(RoomJoinByCodeRequested(code));
     }
   }
 
-  void dispose() {
-    _sub?.cancel();
+  /// Kind and code of an invite link, or null for any other link.
+  static (String, String)? parseInvite(Uri uri) {
+    final path = switch (uri) {
+      Uri(scheme: 'com.syncup.app', host: 'join') => uri.pathSegments,
+      Uri(scheme: 'https', host: 'syncup.app')
+          when uri.pathSegments.firstOrNull == 'join' =>
+        uri.pathSegments.skip(1).toList(),
+      _ => const <String>[],
+    };
+    if (path.length != 2 || !{'group', 'room'}.contains(path[0])) return null;
+    final code = path[1].toUpperCase();
+    return RegExp(r'^[A-Z0-9]{6}$').hasMatch(code) ? (path[0], code) : null;
   }
+
+  void dispose() => _sub?.cancel();
 }

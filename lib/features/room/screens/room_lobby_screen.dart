@@ -8,14 +8,11 @@ import 'package:share_plus/share_plus.dart';
 import '../bloc/room_bloc.dart';
 import '../model/room_member_model.dart';
 import '../model/room_model.dart';
-import '../../location/bloc/location_bloc.dart';
+import '../../../core/router/app_router.dart';
+import '../../../core/trip/trip_cubit.dart';
 import '../../../core/widgets/shimmer_loading.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/constants/app_sizes.dart';
-import '../../../core/widgets/app_cards.dart';
-import '../../../core/widgets/app_buttons.dart';
-import '../../../core/widgets/app_badges.dart';
 
 class RoomLobbyScreen extends StatefulWidget {
   final String roomId;
@@ -35,13 +32,6 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     super.initState();
     _roomBloc = context.read<RoomBloc>();
     _roomBloc.add(RoomLoadRequested(widget.roomId));
-    _roomBloc.add(RoomSubscribeRequested(widget.roomId));
-  }
-
-  @override
-  void dispose() {
-    _roomBloc.add(const RoomUnsubscribeRequested());
-    super.dispose();
   }
 
   void _copyCode(String code) {
@@ -54,33 +44,41 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
   void _shareRoom(String code) {
     final link = 'com.syncup.app://join/room/$code';
     Share.share(
-      'Join my live SyncUp trek!\n\nRoom Code: $code\nLink: $link',
-      subject: 'SyncUp Room Invite',
+      'Join my live SyncMe trip!\n\nRoom Code: $code\nLink: $link',
+      subject: 'SyncMe room invite',
     );
   }
 
-  Future<bool> _confirmLeave() async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Leave Room',
-            style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
-        content: const Text('Are you sure you want to leave this room?',
-            style: TextStyle(fontFamily: 'Poppins')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Leave',
-                style: TextStyle(color: Color(0xFFC0392B))),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
+  Future<bool> _confirm(String title, String text, String yes) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(text),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(yes, style: const TextStyle(color: AppColors.error)),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  void _openHistory(RoomModel room) => context.openFromHome(
+      '/room/${room.id}/history?roomName=${Uri.encodeComponent(room.name)}');
+
+  Future<void> _onLeft() async {
+    final trip = context.read<TripCubit>();
+    if (trip.state.isSharing(widget.roomId)) await trip.stop();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('You left the room')));
+    context.canPop() ? context.pop() : context.go('/home');
   }
 
   @override
@@ -88,30 +86,12 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     return BlocListener<RoomBloc, RoomState>(
       listener: (context, state) {
         if (state is RoomEnded) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Room has ended')),
-          );
-          // Stop tracking when room ends
-          context.read<LocationBloc>().add(
-            const LocationTrackingStopped(),
-          );
-          context.read<LocationBloc>().add(
-            const LocationSubscriptionStopped(),
-          );
-          context.go('/room/${state.room.id}/history?roomName=${Uri.encodeComponent(state.room.name)}');
+          // The map may be open above this screen and does this itself.
+          if (ModalRoute.of(context)?.isCurrent == true) {
+            _openHistory(state.room);
+          }
         } else if (state is RoomLeftState) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Left room successfully')),
-          );
-          context.read<LocationBloc>().add(
-            const LocationTrackingStopped(),
-          );
-          context.read<LocationBloc>().add(
-            const LocationSubscriptionStopped(),
-          );
-          // Reload recent rooms just in case
-          context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
-          context.go('/home');
+          _onLeft();
         } else if (state is RoomError) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -122,6 +102,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
         }
       },
       child: BlocBuilder<RoomBloc, RoomState>(
+        buildWhen: (_, state) => state is! RoomLeftState,
         builder: (context, state) {
           if (state is RoomLoading || state is RoomInitial) {
             return Scaffold(
@@ -156,16 +137,35 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
               onCopyCode: _copyCode,
               onShareCode: _shareRoom,
               onStart: () => context.read<RoomBloc>().add(RoomStartRequested(state.room.id)),
-              onEnd: () => context.read<RoomBloc>().add(RoomEndRequested(state.room.id)),
+              onJoin: () => _roomBloc.add(RoomJoinRequested(state.room.id)),
+              onHistory: () => _openHistory(state.room),
+              onEnd: () async {
+                if (await _confirm('End trip',
+                    'End this trip for all members? Nobody can restart it.', 'End trip')) {
+                  _roomBloc.add(RoomEndRequested(state.room.id));
+                }
+              },
               onLeave: () async {
-                final confirm = await _confirmLeave();
-                if (confirm && context.mounted) {
-                  context.read<RoomBloc>().add(RoomLeaveRequested(state.room.id));
+                if (await _confirm('Leave room',
+                    'Your group will no longer see your location.', 'Leave')) {
+                  _roomBloc.add(RoomLeaveRequested(state.room.id));
                 }
               },
             );
           }
-          return const Scaffold(body: SizedBox.shrink());
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(
+              child: FilledButton(
+                onPressed: () => state is RoomEnded
+                    ? _openHistory(state.room)
+                    : _roomBloc.add(RoomLoadRequested(widget.roomId)),
+                child: Text(state is RoomEnded
+                    ? 'This trip has ended. See the route'
+                    : 'Open room'),
+              ),
+            ),
+          );
         },
       ),
     );
@@ -182,6 +182,8 @@ class _LobbyBody extends StatelessWidget {
   final VoidCallback onStart;
   final VoidCallback onEnd;
   final VoidCallback onLeave;
+  final VoidCallback onJoin;
+  final VoidCallback onHistory;
 
   const _LobbyBody({
     required this.room,
@@ -193,6 +195,8 @@ class _LobbyBody extends StatelessWidget {
     required this.onStart,
     required this.onEnd,
     required this.onLeave,
+    required this.onJoin,
+    required this.onHistory,
   });
 
   Color get _statusColor {
@@ -205,7 +209,9 @@ class _LobbyBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isActive = room.status == 'active';
+    final isMember = members.any((m) => m.userId == currentUid);
+    final isEnded = room.status == RoomStatus.ended;
+    final isActive = room.status == RoomStatus.active && isMember;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -219,10 +225,10 @@ class _LobbyBody extends StatelessWidget {
             decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
             child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
           ),
-          onPressed: () => context.pop(),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
         ),
         actions: [
-          if (!isCreator)
+          if (!isCreator && isMember && !isEnded)
             IconButton(
               icon: Container(
                 padding: const EdgeInsets.all(8),
@@ -271,9 +277,22 @@ class _LobbyBody extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (isEnded || !isMember)
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+                    onPressed: isEnded ? onHistory : onJoin,
+                    child: Text(isEnded ? 'See the route' : 'Join room'),
+                  ),
+                )
+              else if (room.status == RoomStatus.pending && !isCreator)
+                Text('The trip starts when the creator starts it.',
+                    style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
               if (isActive)
                 GestureDetector(
-                  onTap: () => context.push('/room/${room.id}/map', extra: room),
+                  onTap: () => context.push('/room/${room.id}/map'),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 18),
                     decoration: BoxDecoration(
@@ -494,7 +513,7 @@ class _MemberTile extends StatelessWidget {
             backgroundImage: member.avatarUrl != null ? NetworkImage(member.avatarUrl!) : null,
             child: member.avatarUrl == null
                 ? Text(
-                    (member.displayName ?? 'U')[0].toUpperCase(),
+                    (member.displayName?.trim().isNotEmpty == true ? member.displayName!.trim() : 'M').characters.first.toUpperCase(),
                     style: AppTextStyles.headlineSmall.copyWith(color: AppColors.primary, fontWeight: FontWeight.w900),
                   )
                 : null,
@@ -505,7 +524,7 @@ class _MemberTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'SyncUp User' : member.displayName!,
+                  (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'Member' : member.displayName!,
                   style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w800, color: AppColors.secondary),
                 ),
                 if (isCurrentUser) ...[

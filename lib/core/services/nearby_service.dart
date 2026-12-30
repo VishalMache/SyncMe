@@ -1,178 +1,212 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:nearby_connections/nearby_connections.dart';
 import 'permission_service.dart';
 
+/// Proves membership of a room between two phones without internet.
+///
+/// The key is given out by the server to members only. The connection token is
+/// different for every connection, so a recorded proof is useless later.
+class MeshProof {
+  final String key;
+  const MeshProof(this.key);
+
+  String _sign(String text) =>
+      Hmac(sha256, utf8.encode(key)).convert(utf8.encode(text)).toString();
+
+  /// Public name that lets phones of one room find each other without
+  /// revealing the room.
+  String get tag => _sign('tag').substring(0, 16);
+
+  String make(String connectionToken, String userId) =>
+      _sign('$connectionToken|$userId');
+
+  bool check(String connectionToken, String userId, String proof) =>
+      make(connectionToken, userId) == proof;
+}
+
+class _Peer {
+  final String token;
+  String? userId; // Set once the peer has proved to be a member.
+  _Peer(this.token);
+}
+
+/// Shares positions directly between nearby phones of the same room.
 class NearbyService {
-  final String _serviceId = "com.syncup.app.P2P"; // Unique ID for our app
-  final Strategy _strategy = Strategy.P2P_CLUSTER; // Mesh topology
-  
-  final Map<String, String> _connectedEndpoints = {};
-  
-  // Stream for incoming payloads from peers
-  final StreamController<Map<String, dynamic>> _updateController = StreamController<Map<String, dynamic>>.broadcast();
-  Stream<Map<String, dynamic>> get locationUpdates => _updateController.stream;
+  static const _serviceId = 'com.syncup.app.P2P';
+  static const _strategy = Strategy.P2P_CLUSTER;
 
-  final StreamController<int> _peerCountController = StreamController<int>.broadcast();
-  Stream<int> get peerCountUpdates => _peerCountController.stream;
+  final _updates = StreamController<Map<String, dynamic>>.broadcast();
+  final _peerCounts = StreamController<int>.broadcast();
+  final Map<String, _Peer> _peers = {};
+  final Set<String> _inReach = {};
 
-  bool _isActive = false;
-  bool get isActive => _isActive;
-  
-  String? _currentRoomId;
+  String? _roomId;
+  String? _userId;
+  MeshProof? _proof;
 
-  int get connectedPeerCount => _connectedEndpoints.length;
+  Stream<Map<String, dynamic>> get locationUpdates => _updates.stream;
+  Stream<int> get peerCountUpdates => _peerCounts.stream;
+  int get connectedPeerCount =>
+      _peers.values.where((p) => p.userId != null).length;
 
-  Future<bool> startP2P(String roomId, String displayName) async {
-    if (_isActive && _currentRoomId == roomId) return true;
-    
-    bool hasPermissions = await PermissionService.requestNearbyPermissions();
-    if (!hasPermissions) {
-      debugPrint('❌ NEARBY: Permissions denied, cannot start P2P');
-      return false;
+  Future<void> start({
+    required String roomId,
+    required String userId,
+    required String meshKey,
+  }) async {
+    if (_roomId == roomId) return;
+    await stop();
+    _roomId = roomId;
+    if (!await PermissionService.requestNearbyPermissions()) {
+      _roomId = null;
+      return;
     }
-
-    _currentRoomId = roomId;
-    _isActive = true;
-    
-    // The username will be a combination of room ID and display name so we only connect to same-room peers
-    // e.g. "roomID_displayName"
-    String localEndpointName = "${roomId}_$displayName";
-
+    if (_roomId != roomId) return; // Stopped while the dialog was open.
+    _userId = userId;
+    final proof = _proof = MeshProof(meshKey);
     try {
       await Nearby().startAdvertising(
-        localEndpointName,
+        proof.tag,
         _strategy,
-        onConnectionInitiated: _onConnectionInitiated,
-        onConnectionResult: _onConnectionResult,
-        onDisconnected: _onDisconnected,
         serviceId: _serviceId,
+        onConnectionInitiated: _onInitiated,
+        onConnectionResult: _onResult,
+        onDisconnected: _onLost,
       );
-      debugPrint('📡 NEARBY: Started Advertising');
-
       await Nearby().startDiscovery(
-        localEndpointName,
+        proof.tag,
         _strategy,
-        onEndpointFound: _onEndpointFound,
-        onEndpointLost: _onEndpointLost,
         serviceId: _serviceId,
+        onEndpointFound: (id, name, _) {
+          if (name != proof.tag) return;
+          _inReach.add(id);
+          _request(id);
+        },
+        onEndpointLost: (id) => _inReach.remove(id),
       );
-      debugPrint('📡 NEARBY: Started Discovery');
-      
-      return true;
     } catch (e) {
-      debugPrint('❌ NEARBY: Failed to start P2P -> $e');
-      _isActive = false;
-      return false;
+      debugPrint('Nearby sharing is not available: $e');
+      await stop();
     }
   }
 
-  Future<void> stopP2P() async {
-    if (!_isActive) return;
-    
-    debugPrint('🛑 NEARBY: Stopping P2P');
-    await Nearby().stopAdvertising();
-    await Nearby().stopDiscovery();
-    await Nearby().stopAllEndpoints();
-    
-    _connectedEndpoints.clear();
-    _peerCountController.add(0);
-    _isActive = false;
-    _currentRoomId = null;
-  }
-
-  Future<void> sendPayloadToAll(Map<String, dynamic> payload) async {
-    if (!_isActive || _connectedEndpoints.isEmpty) return;
-
+  Future<void> stop() async {
+    if (_roomId == null) return;
+    _roomId = null;
+    _proof = null;
+    _peers.clear();
+    _inReach.clear();
+    _peerCounts.add(0);
     try {
-      final String jsonStr = jsonEncode(payload);
-      final Uint8List bytes = Uint8List.fromList(utf8.encode(jsonStr));
-      
-      for (final endpointId in _connectedEndpoints.keys) {
-        await Nearby().sendBytesPayload(endpointId, bytes);
-      }
-      debugPrint('📤 NEARBY: Sent payload to ${_connectedEndpoints.length} peers');
+      await Nearby().stopAdvertising();
+      await Nearby().stopDiscovery();
+      await Nearby().stopAllEndpoints();
+    } catch (_) {}
+  }
+
+  /// Sends to every verified peer. This runs with and without internet,
+  /// because the peer may be the one that is offline.
+  Future<void> send(Map<String, dynamic> position) async {
+    for (final entry in _peers.entries.toList()) {
+      if (entry.value.userId != null) await _sendTo(entry.key, position);
+    }
+  }
+
+  Future<void> _sendTo(String endpoint, Map<String, dynamic> data) async {
+    try {
+      await Nearby().sendBytesPayload(
+          endpoint, Uint8List.fromList(utf8.encode(jsonEncode(data))));
     } catch (e) {
-      debugPrint('⚠️ NEARBY: Failed to send payload -> $e');
+      debugPrint('Nearby send failed: $e');
     }
   }
 
-  // ── Connection Callbacks ──
-
-  void _onEndpointFound(String endpointId, String endpointName, String serviceId) {
-    debugPrint('🔍 NEARBY: Found endpoint $endpointId ($endpointName)');
-    
-    // Only connect if the endpoint belongs to the same room
-    if (_currentRoomId != null && endpointName.startsWith(_currentRoomId!)) {
-      Nearby().requestConnection(
-        endpointName, // use our own name as identifying info
-        endpointId,
-        onConnectionInitiated: _onConnectionInitiated,
-        onConnectionResult: _onConnectionResult,
-        onDisconnected: _onDisconnected,
-      ).catchError((e) {
-        debugPrint('⚠️ NEARBY: Failed to request connection -> $e');
-      });
+  Future<void> _request(String endpoint) async {
+    final proof = _proof;
+    if (proof == null || _peers.containsKey(endpoint)) return;
+    try {
+      await Nearby().requestConnection(
+        proof.tag,
+        endpoint,
+        onConnectionInitiated: _onInitiated,
+        onConnectionResult: _onResult,
+        onDisconnected: _onLost,
+      );
+    } catch (_) {
+      _retry(endpoint);
     }
   }
 
-  void _onEndpointLost(String? endpointId) {
-    debugPrint('💨 NEARBY: Lost endpoint $endpointId');
-  }
-
-  void _onConnectionInitiated(String endpointId, ConnectionInfo info) {
-    debugPrint('🤝 NEARBY: Connection initiated with $endpointId (${info.endpointName})');
-    
-    // Auto-accept all connections from within our app (relying on room-prefix matching in discovery)
-    Nearby().acceptConnection(
-      endpointId,
-      onPayLoadRecieved: _onPayloadReceived,
-      onPayloadTransferUpdate: (id, update) {},
-    ).catchError((e) {
-      debugPrint('⚠️ NEARBY: Failed to accept connection -> $e');
+  // Both phones often ask at the same moment and both fail, so wait a random time.
+  void _retry(String endpoint) {
+    Timer(Duration(seconds: 5 + Random().nextInt(15)), () {
+      if (_inReach.contains(endpoint)) _request(endpoint);
     });
   }
 
-  void _onConnectionResult(String endpointId, Status status) {
-    if (status == Status.CONNECTED) {
-      debugPrint('✅ NEARBY: Connected to $endpointId');
-      _connectedEndpoints[endpointId] = "Connected";
-      _peerCountController.add(_connectedEndpoints.length);
-    } else {
-      debugPrint('❌ NEARBY: Connection failed/rejected with $endpointId (Status: $status)');
-      _connectedEndpoints.remove(endpointId);
-      _peerCountController.add(_connectedEndpoints.length);
+  void _onInitiated(String endpoint, ConnectionInfo info) {
+    if (info.endpointName != _proof?.tag) {
+      Nearby().rejectConnection(endpoint).ignore();
+      return;
     }
+    _peers[endpoint] = _Peer(info.authenticationToken);
+    Nearby()
+        .acceptConnection(endpoint, onPayLoadRecieved: _onPayload)
+        .ignore();
   }
 
-  void _onDisconnected(String endpointId) {
-    debugPrint('🔌 NEARBY: Disconnected from $endpointId');
-    _connectedEndpoints.remove(endpointId);
-    _peerCountController.add(_connectedEndpoints.length);
+  void _onResult(String endpoint, Status status) {
+    final peer = _peers[endpoint];
+    final proof = _proof;
+    if (status != Status.CONNECTED || peer == null || proof == null) {
+      _onLost(endpoint);
+      return;
+    }
+    _sendTo(endpoint, {
+      'hello': _userId,
+      'proof': proof.make(peer.token, _userId!),
+    });
   }
 
-  // ── Payload Callbacks ──
+  void _onLost(String endpoint) {
+    _peers.remove(endpoint);
+    _peerCounts.add(connectedPeerCount);
+    _retry(endpoint);
+  }
 
-  void _onPayloadReceived(String endpointId, Payload payload) {
-    if (payload.type == PayloadType.BYTES && payload.bytes != null) {
-      try {
-        final String jsonStr = utf8.decode(payload.bytes!);
-        final Map<String, dynamic> data = jsonDecode(jsonStr);
-        debugPrint('📥 NEARBY: Received payload from $endpointId');
-        
-        // Pass it to the stream for MapBloc to consume
-        _updateController.add(data);
-      } catch (e) {
-        debugPrint('⚠️ NEARBY: Failed to decode payload -> $e');
+  void _onPayload(String endpoint, Payload payload) {
+    final peer = _peers[endpoint];
+    final bytes = payload.bytes;
+    if (peer == null || bytes == null || bytes.length > 4096) return;
+    try {
+      final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      final hello = data['hello'];
+      if (hello is String) {
+        // Our own id would be our proof sent back to us.
+        final ok = hello != _userId &&
+            _proof!.check(peer.token, hello, data['proof'] as String);
+        if (!ok) {
+          _peers.remove(endpoint);
+          Nearby().disconnectFromEndpoint(endpoint).ignore();
+          return;
+        }
+        peer.userId = hello;
+        _peerCounts.add(connectedPeerCount);
+      } else if (peer.userId != null && data['user_id'] == peer.userId) {
+        _updates.add(data);
       }
+    } catch (e) {
+      debugPrint('Ignored a broken nearby message: $e');
     }
   }
 
   void dispose() {
-    stopP2P();
-    _updateController.close();
-    _peerCountController.close();
+    stop();
+    _updates.close();
+    _peerCounts.close();
   }
 }

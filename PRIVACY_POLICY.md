@@ -1,51 +1,63 @@
-# Privacy Policy for SyncUp
+# SyncMe Privacy Policy
 
-**Last Updated: April 3, 2026**
+Last updated: December 30, 2026
 
-Your privacy is a priority for us. This Privacy Policy explains how SyncUp ("we," "us," or "our") collects, uses, and protects your information when you use our mobile application.
+SyncMe lets you share your live location with a group during a trip. This policy explains which data the app uses, who can see it, and how you delete it.
 
-## 1. Information We Collect
+## 1. Data we collect
 
-We only collect information that is necessary for the core functionality of the app:
+- **Account:** your email address, name, and profile photo from Google when you sign in. You can add a phone number and a bio.
+- **Precise location:** your position and the route you take while you share your location with a room.
+- **Battery level:** sent together with your position, so your group knows when your phone may switch off.
+- **Content you create:** groups, rooms, chat messages, map pins, and SOS alerts.
+- **Notification token:** an identifier of your app installation, used to deliver notifications.
+- **Crash reports:** technical details about a crash, such as phone model, Android version, and the error.
 
-*   **Google Profile Data**: When you sign in with Google, we collect your email address, display name, and avatar URL to create your profile.
-*   **Location Data**: SyncUp is a live location-sharing app. We collect and share your precise location data **only during active room sessions**. Tracking starts only when you join an active room and the room status is "ACTIVE."
-*   **Push Notification Tokens**: We collect FCM (Firebase Cloud Messaging) tokens to send you important room updates and SOS alerts.
-*   **Device Information**: We may collect basic device information (model, OS version) for troubleshooting and security purposes.
+## 2. When your location is collected
 
-## 2. How We Use Your Information
+Location sharing starts only after you agree in the app and open the map of an active room, tap Share my location, or send an SOS.
 
-We use your data strictly to provide the SyncUp service:
+**Sharing continues when you leave the map, use another app, or switch off the screen.** A notification is visible the whole time. Sharing ends when you tap Stop sharing, leave the room, sign out, or when the trip ends. You can also pause it. While sharing is paused, your group does not get new positions, except during an SOS that you send.
 
-*   **Location Sharing**: Your live location is shared **only** with the members of the specific room you have joined. 
-*   **Communication**: Notification tokens are used to alert you when a trek starts or when a group member triggers an SOS.
-*   **Service Improvements**: We use anonymized data to improve app performance and stability.
+Without internet, route points are saved on your phone and sent later.
 
-**We do not use your data for third-party advertising or sell your information to any third parties.**
+## 3. Who can see your data
 
-## 3. Data Retention & Deletion
+- **Members of the room** see your live position, battery level, route, messages, pins, and SOS alerts of that room. Members of rooms and groups you belong to see your name and photo. Members of a room you are in can also see your phone number, if you added one, so they can call you.
+- **Phones near you:** on Android, SyncMe can exchange positions with members of the same room directly over Bluetooth and Wi-Fi. Other people's phones can detect that a SyncMe phone is near, but do not receive your position.
+- **When you delete a message or your account,** copies that other people made, for example screenshots, are outside our control.
 
-We believe in data minimization:
+## 4. Services we use
 
-*   **Temporary Storage**: Room history and location logs are automatically deleted from our active servers after **90 days**.
-*   **User-Controlled Deletion**: You can request account deletion at any time via the "Settings" or "Profile" screen in the app.
-*   **Deletion Timeline**: Upon receiving a deletion request, all personal data associated with your account will be permanently deleted from our databases within **30 days**.
+- **Supabase:** stores the app's data and handles sign-in.
+- **Google:** sign-in, maps, delivery of notifications (Firebase Cloud Messaging), and crash reports (Firebase Crashlytics).
+- **Open-Meteo:** shows the weather on the home screen. It receives your approximate position, rounded to about 10 km, only if you already allowed location access.
+- **ZenQuotes:** supplies the quote on the home screen. It receives no personal data from the app besides the IP address of the connection.
 
-## 4. Security
+We do not sell your data and do not use it for advertising.
 
-We implement industry-standard security measures, including end-to-end encryption for sensitive data and secure Supabase Row-Level Security (RLS) policies to ensure only authorized room members can see your location.
+## 5. How long we keep data
 
-## 5. Children's Privacy
+- Your live position is deleted when you stop sharing or the trip ends.
+- Recorded routes are deleted after 90 days.
+- Other data stays until you delete it, the room or group is deleted, or you delete your account.
 
-SyncUp is not designed for children under the age of 13. We do not knowingly collect information from children.
+## 6. Deleting your data
 
-## 6. Contact Us
+Open Settings and tap Delete account. This deletes your profile, positions, routes, messages, pins, and SOS alerts right away. Groups you own pass to another member, or are deleted if you are the only member. Backups can hold the data for a limited time after that.
 
-If you have any questions or concerns about this Privacy Policy, please contact us at:
+If you no longer have the app, send an email to the address below from the email address of your account.
 
-**Email**: [v.mache@gmail.com]
-**GitHub**: [https://github.com/VishalMache/SyncMe]
+## 7. Security
 
----
+Data is encrypted while it travels between your phone and our servers. Access rules on the server let only members of a room see its data. The data is not end-to-end encrypted, which means that the operator of the service can technically access it.
 
-*This policy may be updated from time to time. We will notify you of any significant changes by posting the new policy in the app.*
+## 8. Children
+
+SyncMe is not meant for children under 13. We do not knowingly collect their data.
+
+## 9. Contact and changes
+
+Email: v.mache@gmail.com
+
+We show changes to this policy in the app.

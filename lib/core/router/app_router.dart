@@ -20,7 +20,15 @@ import '../../features/settings/screens/settings_screen.dart';
 import '../../features/auth/bloc/auth_bloc.dart';
 import '../services/hive_service.dart';
 import '../../features/profile/bloc/profile_bloc.dart';
-import '../../features/room/model/room_model.dart';
+import '../../features/room/bloc/room_bloc.dart';
+import '../../features/room/repository/room_repository.dart';
+import '../../features/chat/screens/chat_list_screen.dart';
+import '../../features/settings/screens/legal_screen.dart';
+import '../services/room_channel_service.dart';
+import '../services/nearby_service.dart';
+import '../trip/trip_cubit.dart';
+import '../../features/room/bloc/map_bloc.dart';
+import '../../features/room/repository/pin_repository.dart';
 
 class AppRouter {
   // Routes that do NOT require authentication
@@ -30,6 +38,18 @@ class AppRouter {
     '/login',
     '/login-callback', // OAuth deep-link — handled by Supabase internally
   ];
+
+  // Open to everybody, signed in or not
+  static const _legalRoutes = ['/privacy', '/terms'];
+
+  /// Gives the screen its own [RoomBloc], so lists cannot replace its state.
+  static Widget _withRoom(BuildContext context, Widget screen) => BlocProvider(
+        create: (context) => RoomBloc(
+          roomRepository: context.read<RoomRepository>(),
+          channels: context.read<RoomChannelService>(),
+        ),
+        child: screen,
+      );
 
   static GoRouter createRouter(AuthBloc authBloc) {
     return GoRouter(
@@ -43,8 +63,13 @@ class AppRouter {
             state.uri.host == 'login-callback') {
           return '/login-callback';
         }
+        // Invite links are handled by DeepLinkService after sign-in.
+        if (state.uri.host == 'join' || state.uri.path.startsWith('/join/')) {
+          return '/splash';
+        }
 
         final authState = authBloc.state;
+        if (_legalRoutes.contains(state.matchedLocation)) return null;
         final isPublic = _publicRoutes.contains(state.matchedLocation);
 
         // Still loading — don't redirect; let the current screen show its spinner.
@@ -160,7 +185,7 @@ class AppRouter {
           name: 'room',
           builder: (context, state) {
             final roomId = state.pathParameters['roomId']!;
-            return RoomLobbyScreen(roomId: roomId);
+            return _withRoom(context, RoomLobbyScreen(roomId: roomId));
           },
         ),
         GoRoute(
@@ -168,7 +193,7 @@ class AppRouter {
           name: 'room-lobby',
           builder: (context, state) {
             final roomId = state.pathParameters['roomId']!;
-            return RoomLobbyScreen(roomId: roomId);
+            return _withRoom(context, RoomLobbyScreen(roomId: roomId));
           },
         ),
         GoRoute(
@@ -176,8 +201,19 @@ class AppRouter {
           name: 'room-map',
           builder: (context, state) {
             final roomId = state.pathParameters['roomId']!;
-            final room = state.extra as RoomModel;
-            return RoomMapScreen(roomId: roomId, room: room);
+            return _withRoom(
+              context,
+              BlocProvider(
+                create: (context) => MapBloc(
+                  pins: context.read<PinRepository>(),
+                  rooms: context.read<RoomRepository>(),
+                  channels: context.read<RoomChannelService>(),
+                  nearby: context.read<NearbyService>(),
+                  trip: context.read<TripCubit>(),
+                ),
+                child: RoomMapScreen(roomId: roomId),
+              ),
+            );
           },
         ),
         GoRoute(
@@ -215,31 +251,28 @@ class AppRouter {
           name: 'settings',
           builder: (context, state) => const SettingsScreen(),
         ),
-        // ── Deep links ───────────────────────────────────────────────────
         GoRoute(
-          path: '/join/group/:token',
-          name: 'join-group',
-          builder: (context, state) {
-            final token = state.pathParameters['token']!;
-            // GroupBloc handles token join in Day 6
-            return GroupDashboardScreen(groupId: token);
-          },
+          path: '/privacy',
+          builder: (context, state) => const LegalScreen(
+              title: 'Privacy Policy', asset: 'PRIVACY_POLICY.md'),
         ),
         GoRoute(
-          path: '/join/room/:token',
-          name: 'join-room',
-          builder: (context, state) {
-            final token = state.pathParameters['token']!;
-            // RoomBloc handles token join in Day 8
-            return RoomLobbyScreen(roomId: token);
-          },
+          path: '/terms',
+          builder: (context, state) => const LegalScreen(
+              title: 'Terms of Service', asset: 'TERMS_OF_SERVICE.md'),
+        ),
+
+        // ── Chat ─────────────────────────────────────────────────────────
+        GoRoute(
+          path: '/chat',
+          builder: (context, state) => const ChatListScreen(),
         ),
       ],
       errorBuilder: (context, state) => Scaffold(
         body: Center(
-          child: Text(
-            'Route not found: ${state.uri}',
-            style: const TextStyle(fontFamily: 'Poppins'),
+          child: TextButton(
+            onPressed: () => context.go('/home'),
+            child: const Text('This page does not exist. Go to Home'),
           ),
         ),
       ),
@@ -253,5 +286,14 @@ class AppRouter {
 class GoRouterAuthNotifier extends ChangeNotifier {
   GoRouterAuthNotifier(AuthBloc authBloc) {
     authBloc.stream.listen((_) => notifyListeners());
+  }
+}
+
+extension HomeNavigation on BuildContext {
+  /// Opens [path] with Home below it, so the back button always leads home.
+  void openFromHome(String path) {
+    final router = GoRouter.of(this);
+    router.go('/home');
+    router.push(path);
   }
 }

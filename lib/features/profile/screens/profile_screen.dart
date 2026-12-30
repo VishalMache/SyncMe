@@ -5,13 +5,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../bloc/profile_bloc.dart';
-import '../../../core/services/hive_service.dart';
 import '../../../core/widgets/shimmer_loading.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/constants/app_sizes.dart';
-import '../../../core/widgets/empty_state.dart';
-import 'package:share_plus/share_plus.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -137,7 +133,7 @@ class _ProfileBody extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'TrekSync Member',
+            'SyncMe member',
             style: AppTextStyles.bodyMedium.copyWith(
               color: AppColors.onSurfaceMuted,
               fontWeight: FontWeight.w600,
@@ -155,17 +151,6 @@ class _ProfileBody extends StatelessWidget {
                   icon: Icons.edit_rounded,
                   label: 'Edit Profile',
                   onTap: () => context.push('/profile-setup'),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: _buildSecondaryAction(
-                  context,
-                  icon: Icons.share_rounded,
-                  label: 'Share Profile',
-                  onTap: () {
-                    Share.share('Check out my TrekSync profile: treksync://profile/${user.id}');
-                  },
                 ),
               ),
             ],
@@ -325,31 +310,6 @@ class _ProfileBody extends StatelessWidget {
     );
   }
 
-  Widget _buildSecondaryAction(BuildContext context, {required IconData icon, required String label, required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey.shade200),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4)),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: AppColors.secondary, size: 18),
-            const SizedBox(width: 8),
-            Text(label, style: const TextStyle(color: AppColors.secondary, fontWeight: FontWeight.bold, fontSize: 15)),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildInfoRow({required IconData icon, required String label, required String value}) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -404,12 +364,7 @@ class _ProfileBody extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      // Clear Hive cache on sign out
-      await HiveService.appPrefs.clear();
-      await HiveService.locationCache.clear();
-      if (context.mounted) {
-        context.read<AuthBloc>().add(const SignOutRequested());
-      }
+      context.read<AuthBloc>().add(const SignOutRequested());
     }
   }
 }

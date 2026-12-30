@@ -1,37 +1,36 @@
-import 'package:equatable/equatable.dart';
-import '../model/chat_message_model.dart';
+import '../../../core/services/room_channel_service.dart';
 
-abstract class ChatEvent extends Equatable {
+sealed class ChatEvent {
   const ChatEvent();
-  @override
-  List<Object?> get props => [];
 }
 
 class ChatStarted extends ChatEvent {
   final String roomId;
   const ChatStarted(this.roomId);
-  @override
-  List<Object?> get props => [roomId];
+}
+
+class ChatStopped extends ChatEvent {
+  final String roomId;
+  const ChatStopped(this.roomId);
 }
 
 class ChatMessageSent extends ChatEvent {
   final String content;
   const ChatMessageSent(this.content);
-  @override
-  List<Object?> get props => [content];
 }
 
-class ChatMessageReceived extends ChatEvent {
-  final ChatMessageModel message;
-  const ChatMessageReceived(this.message);
-  @override
-  List<Object?> get props => [message];
+/// The user tapped a message that could not be sent.
+class ChatRetryRequested extends ChatEvent {
+  final String messageId;
+  const ChatRetryRequested(this.messageId);
 }
 
-class ChatOfflineFlushRequested extends ChatEvent {
-  const ChatOfflineFlushRequested();
+/// Send everything that is still waiting on this phone.
+class ChatFlushRequested extends ChatEvent {
+  const ChatFlushRequested();
 }
 
-class ChatStopped extends ChatEvent {
-  const ChatStopped();
+class ChatSignalReceived extends ChatEvent {
+  final RoomSignal signal;
+  const ChatSignalReceived(this.signal);
 }

@@ -1,119 +1,86 @@
-# SyncMe 📍
+# SyncMe
 
-SyncMe is a real-time location-sharing and group coordination app built with Flutter. It is designed for friends, families, and teams (like trekkers, travelers, or event organizers) to stay connected during trips or events. SyncMe allows users to create groups, initiate active "rooms" (events), and share their live location with room members. 
+SyncMe is a Flutter app for groups on a trip. Members share their live location in a room, chat, drop map pins, and send SOS alerts. Android is the main target.
 
----
+## How it works
 
-## 🚀 Features
-
-### Implemented
-- **Google OAuth:** Seamless sign-in using Google accounts (implicit OAuth flow).
-- **Profile Management:** Set up your profile with a display name, bio, and avatar.
-- **Groups System:**
-  - Create groups with descriptions and avatars.
-  - Join groups via 6-character alphanumeric invite codes or QR codes.
-  - Manage members (Group Owners can remove members).
-- **Rooms (Events) System:**
-  - Create active rooms within a group (e.g., "Rajmachi Trek Nov 2024").
-  - Room lobbies with real-time member join updates.
-  - Room status management (`pending` → `active` → `ended`).
-- **Realtime Sync:** Uses Supabase Postgres Changes to reflect member join/leave in lobbies instantly.
-- **Live Location Sharing:** Real-time GPS location broadcasting to room members via Supabase Realtime (Broadcast channels).
-- **Interactive Maps:** Google Maps integration to view member pins and paths.
-- **Background Tracking:** Android Foreground Services to keep location sharing active while the app is minimized.
-- **SOS Alerts:** Instantly trigger high-priority SOS notifications to all room members via Firebase Cloud Messaging (FCM).
-- **Shared Pins & In-Room Chat:** Drop custom pins (e.g., danger, meetup) and chat within the room.
-
----
-
-## 🛠️ Technology Stack
-
-SyncMe uses a client-heavy architecture, leveraging powerful Backend-as-a-Service tools to minimize server maintenance.
-
-- **Frontend:** Flutter (Dart)
-- **State Management:** BLoC / Cubit (`flutter_bloc`), Freezed (for immutable models)
-- **Navigation:** GoRouter
-- **Backend / Database:** Supabase (PostgreSQL, Auth, Realtime, Storage, Edge Functions)
-- **Push Notifications:** Firebase Cloud Messaging (FCM)
-- **Maps:** Google Maps SDK (`google_maps_flutter`)
-- **Local Storage:** Hive (for offline caching)
-- **Location Services:** Geolocator
-
----
-
-## 📁 Project Structure
-
-The Flutter source code is located in the `syncmeup/` directory.
+- **The server decides.** Every change goes through a Postgres function in Supabase (`supabase/migrations`). The app never writes to rooms, members, positions, or messages directly. Only the server sends on the private realtime channel `room:<id>`.
+- **Location sharing** runs in an Android foreground service (`lib/core/trip`). It continues when the user leaves the map and ends on Stop, leaving the room, sign-out, or the end of the trip.
+- **Nothing is lost offline.** Route points, chat messages, and an SOS are saved on the phone first and repeated until the server confirms them.
+- **Nearby phones** without internet exchange positions over Bluetooth and Wi-Fi (`lib/core/services/nearby_service.dart`). A room key proves membership.
 
 ```text
-syncmeup/lib/
-├── app.dart                          # Root widget, GoRouter setup, MultiBlocProvider
-├── main.dart                         # Initialization: Firebase, Supabase, Hive
-├── core/                             # Constants, Theme, Router, and Services
-│   ├── constants/                    # Colors, sizes, Supabase table names
-│   ├── theme/                        # Material 3 ThemeData
-│   ├── router/                       # GoRouter configuration & Auth guards
-│   └── services/                     # Supabase, FCM, Location, and Hive services
-├── features/                         # Feature-driven modules (BLoC architecture)
-│   ├── auth/                         # Authentication & Google Sign-In
-│   ├── onboarding/                   # Splash and Onboarding screens
-│   ├── home/                         # Home Dashboard (Groups list)
-│   ├── profile/                      # User Profile Setup and Management
-│   ├── group/                        # Group Creation, Dashboard, Members, Invites
-│   ├── room/                         # Room Creation, Lobby, Maps (WIP)
-│   └── chat/                         # Room Chat (WIP)
+lib/
+  core/trip/       location sharing: engine, background task, storage, server calls
+  core/services/   push, links, connection, realtime channel, nearby phones
+  features/        one folder per feature: bloc, repository, screens, widgets
+supabase/
+  migrations/      database, access rules, functions, scheduled jobs
+  functions/       push notifications and account deletion
+  tests/           database tests
 ```
 
----
+## Set up the backend
 
-## ⚙️ Getting Started
+The app needs this backend. An app from before the `launch_core` migration does not work with it, and the other way round.
 
-### Prerequisites
+1. Back up the database. In the Supabase dashboard, enable the `pg_cron` extension. It ends abandoned rooms and deletes routes after 90 days.
+2. Check **Storage > Policies** for older policies on `avatars` and `group-avatars` that allow more than the ones in the migration.
+3. Deploy the database and the functions:
 
-1. **Flutter SDK** (Version 3.x)
-2. **Android Studio** (for Android emulation and build tools)
-3. A **Supabase** project configured with the schema outlined in the Technical Requirements Document (TRD).
-4. A **Firebase** project for FCM.
-5. **Google Maps API Key** configured for Android/iOS.
-
-### Installation
-
-1. Navigate to the Flutter app directory:
    ```bash
-   cd syncmeup
+   supabase link --project-ref <project-ref>
+   supabase db push
+   supabase functions deploy
    ```
 
-2. Install dependencies:
+4. Set the secrets `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, and `FCM_SERVICE_ACCOUNT_KEY` from a Firebase service account.
+5. In **Realtime > Settings**, turn off public access, so that only private channels work.
+6. In **Authentication > URL Configuration**, add `com.syncup.app://login-callback/`.
+
+## Run the app
+
+1. Put the Firebase file at `android/app/google-services.json`.
+2. Add `MAPS_API_KEY=...` to `android/local.properties`. In Google Cloud, restrict the key to the app id `com.syncup.app` and your signing certificates.
+3. Run:
+
    ```bash
    flutter pub get
-   ```
-
-3. Generate Freezed models (if making changes to models):
-   ```bash
-   flutter pub run build_runner build --delete-conflicting-outputs
-   ```
-
-4. Run the app:
-   ```bash
    flutter run
    ```
 
-### Configuration Files Required
-You will need to ensure the following configuration files are present and valid:
-- `android/app/google-services.json` (Firebase configuration)
-- Ensure your Supabase URL and Anon Key are correctly initialized in `main.dart` or via environment variables.
+The models use Freezed, and their generated files are in the repository. `build_runner` with the versions in `pubspec.yaml` hangs with Dart 3.14, so update the generator packages before you change a model.
 
----
+## Test
 
-## 🔒 Security & Database (Supabase)
+```bash
+flutter analyze
+flutter test
+supabase/tests/run.sh
+```
 
-- **Row Level Security (RLS):** Enabled on all tables (`users`, `groups`, `group_members`, `rooms`, `room_members`).
-- **Infinite Recursion Prevention:** Uses PostgreSQL `SECURITY DEFINER` functions to check membership without recursive policy loops.
-- **RPCs:** Invite codes and room status transitions are strictly handled server-side via PostgreSQL RPC functions (e.g., `generate_group_invite`, `transition_room_status`).
+The database tests need Docker and use a throwaway Postgres container.
 
----
+## Release
 
-## 📝 Documentation
-- Project constraints and technical specifications are extensively documented in `SyncUp_TRD_v1.0.docx` / `TRD_text.txt`.
-- Design constraints and UI specifications can be found in `SyncUp_UI_DesignSystem_v1.0.pdf`.
-- Session summaries and architecture decisions are logged in `SYNCUP_SESSION_SUMMARY.md`.
+1. Create a new upload key. Never use the old `syncup-release.keystore`, because its password was public.
+
+   ```bash
+   keytool -genkey -v -keystore android/upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   ```
+
+2. Create `android/key.properties`. Both files are ignored by Git. Keep a backup.
+
+   ```text
+   storeFile=upload.jks
+   storePassword=...
+   keyAlias=upload
+   keyPassword=...
+   ```
+
+3. Increase `version` in `pubspec.yaml` and run `flutter build appbundle`.
+4. After the first upload, add the SHA-1 and SHA-256 of the Play signing key to Firebase and to the Maps key.
+
+Play Console also needs the privacy policy and an account deletion page at public addresses, the data safety form, and the declaration for the location foreground service with a short video.
+
+Links such as `https://syncup.app/join/room/ABC123` open the app only if you own the domain and host `/.well-known/assetlinks.json` there. The app shares `com.syncup.app://` links, which work without it.

@@ -1,3 +1,4 @@
+import '../../../core/utils/api_errors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -205,18 +206,15 @@ class PinDetailSheet extends StatelessWidget {
   }
 
   Future<void> _removePin(BuildContext context) async {
+    final pins = context.read<PinRepository>();
+    final map = context.read<MapBloc>();
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     try {
-      await context.read<PinRepository>().removePin(pin.id, pin.roomId);
-      if (context.mounted) {
-        context.read<MapBloc>().add(MapPinRemoved(pin.id));
-      }
+      await pins.removePin(pin.id);
+      if (!map.isClosed) map.add(MapPinRemoved(pin.id));
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to remove pin: $e')),
-        );
-      }
+      messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
     }
   }
 }

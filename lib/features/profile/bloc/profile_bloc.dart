@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../core/utils/api_errors.dart';
 import '../../auth/model/user_model.dart';
 import '../../auth/repository/auth_repository.dart';
 
@@ -18,15 +19,22 @@ class ProfileLoadRequested extends ProfileEvent {
   const ProfileLoadRequested();
 }
 
+/// The user signed out.
+class ProfileCleared extends ProfileEvent {
+  const ProfileCleared();
+}
+
 class ProfileUpdateRequested extends ProfileEvent {
-  final String? displayName;
+  final String displayName;
+
+  /// Null clears the value.
   final String? phone;
   final String? bio;
 
   const ProfileUpdateRequested({
-    this.displayName,
-    this.phone,
-    this.bio,
+    required this.displayName,
+    required this.phone,
+    required this.bio,
   });
 
   @override
@@ -94,6 +102,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       : _authRepository = authRepository,
         super(const ProfileInitial()) {
     on<ProfileLoadRequested>(_onProfileLoadRequested);
+    on<ProfileCleared>((e, emit) => emit(const ProfileInitial()));
     on<ProfileUpdateRequested>(_onProfileUpdateRequested);
     on<ProfileAvatarUploadRequested>(_onProfileAvatarUploadRequested);
   }
@@ -104,19 +113,18 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     ProfileLoadRequested event,
     Emitter<ProfileState> emit,
   ) async {
-    emit(const ProfileLoading());
+    if (_currentUser == null) emit(const ProfileLoading());
     try {
       debugPrint('🔄 PROFILE: loading current user...');
       final user = await _authRepository.getCurrentUser();
       if (user != null) {
-        debugPrint('✅ PROFILE: loaded → ${user.email}');
         emit(ProfileLoaded(user));
       } else {
         emit(const ProfileError('User not found'));
       }
     } catch (e) {
       debugPrint('❌ PROFILE: load failed → $e');
-      emit(ProfileError(e.toString()));
+      emit(ProfileError(errorText(e)));
     }
   }
 
@@ -142,7 +150,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       emit(ProfileLoaded(updated));
     } catch (e) {
       debugPrint('❌ PROFILE: update failed → $e');
-      emit(ProfileError(e.toString(), user: currentUser));
+      emit(ProfileError(errorText(e), user: currentUser));
       await Future.delayed(const Duration(milliseconds: 300));
       emit(ProfileLoaded(currentUser));
     }
@@ -158,15 +166,13 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     emit(ProfileUpdating(currentUser));
     try {
       debugPrint('🔄 PROFILE: uploading avatar...');
-      final avatarUrl = await _authRepository.uploadAvatar(event.imageFile);
-      debugPrint('✅ PROFILE: avatar uploaded → $avatarUrl');
-      final updated = currentUser.copyWith(avatarUrl: avatarUrl);
+      final updated = await _authRepository.uploadAvatar(event.imageFile);
       emit(ProfileUpdateSuccess(updated));
       await Future.delayed(const Duration(milliseconds: 300));
       emit(ProfileLoaded(updated));
     } catch (e) {
       debugPrint('❌ PROFILE: avatar upload failed → $e');
-      emit(ProfileError(e.toString(), user: currentUser));
+      emit(ProfileError(errorText(e), user: currentUser));
       await Future.delayed(const Duration(milliseconds: 300));
       emit(ProfileLoaded(currentUser));
     }

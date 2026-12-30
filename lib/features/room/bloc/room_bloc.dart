@@ -2,10 +2,12 @@ import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../model/room_model.dart';
 import '../model/room_member_model.dart';
 import '../repository/room_repository.dart';
+import '../../../core/services/room_channel_service.dart';
+import '../../../core/utils/api_errors.dart';
 
 // ── Events ────────────────────────────────────────────────────────────────────
 
@@ -73,15 +75,12 @@ class RoomDeleteRequested extends RoomEvent {
   List<Object?> get props => [roomId, groupId];
 }
 
-class RoomSubscribeRequested extends RoomEvent {
+/// For group members who are not in the room yet, or who left it.
+class RoomJoinRequested extends RoomEvent {
   final String roomId;
-  const RoomSubscribeRequested(this.roomId);
+  const RoomJoinRequested(this.roomId);
   @override
   List<Object?> get props => [roomId];
-}
-
-class RoomUnsubscribeRequested extends RoomEvent {
-  const RoomUnsubscribeRequested();
 }
 
 class GroupRoomsLoadRequested extends RoomEvent {
@@ -95,15 +94,9 @@ class MyRecentRoomsLoadRequested extends RoomEvent {
   const MyRecentRoomsLoadRequested();
 }
 
-// Internal events from realtime
-class _RoomUpdated extends RoomEvent {
-  final RoomModel room;
-  const _RoomUpdated(this.room);
-}
-
-class _RoomMembersUpdated extends RoomEvent {
-  final List<RoomMemberModel> members;
-  const _RoomMembersUpdated(this.members);
+class _RoomSignalled extends RoomEvent {
+  final RoomSignal signal;
+  const _RoomSignalled(this.signal);
 }
 
 // ── States ────────────────────────────────────────────────────────────────────
@@ -133,6 +126,9 @@ class RoomLoaded extends RoomState {
   final RoomModel room;
   final List<RoomMemberModel> members;
   const RoomLoaded({required this.room, this.members = const []});
+
+  bool isMember(String userId) => members.any((m) => m.userId == userId);
+
   @override
   List<Object?> get props => [room, members];
 }
@@ -181,197 +177,121 @@ class RoomError extends RoomState {
 
 // ── Bloc ──────────────────────────────────────────────────────────────────────
 
+/// The lobby and the map each have their own instance for one room. One more
+/// instance serves the lists, creating, and joining.
 class RoomBloc extends Bloc<RoomEvent, RoomState> {
-  final RoomRepository _roomRepository;
-  RealtimeChannel? _channel;
+  final RoomRepository _rooms;
+  final RoomChannelService _channels;
+  StreamSubscription<RoomSignal>? _signals;
 
-  RoomBloc({required RoomRepository roomRepository})
-      : _roomRepository = roomRepository,
+  RoomBloc({
+    required RoomRepository roomRepository,
+    required RoomChannelService channels,
+  })  : _rooms = roomRepository,
+        _channels = channels,
         super(const RoomInitial()) {
-    on<RoomCreateRequested>(_onRoomCreateRequested);
-    on<RoomLoadRequested>(_onRoomLoadRequested);
-    on<RoomJoinByCodeRequested>(_onRoomJoinByCodeRequested);
-    on<RoomStartRequested>(_onRoomStartRequested);
-    on<RoomEndRequested>(_onRoomEndRequested);
-    on<RoomLeaveRequested>(_onRoomLeaveRequested);
-    on<RoomSubscribeRequested>(_onRoomSubscribeRequested);
-    on<RoomUnsubscribeRequested>(_onRoomUnsubscribeRequested);
-    on<GroupRoomsLoadRequested>(_onGroupRoomsLoadRequested);
-    on<MyRecentRoomsLoadRequested>(_onMyRecentRoomsLoadRequested);
-    on<_RoomUpdated>(_onRoomUpdated);
-    on<_RoomMembersUpdated>(_onRoomMembersUpdated);
-    on<RoomDeleteRequested>(_onRoomDeleteRequested);
-  }
-
-  Future<void> _onRoomCreateRequested(
-    RoomCreateRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    emit(const RoomLoading());
-    try {
-      final room = await _roomRepository.createRoom(
-        groupId: event.groupId,
-        name: event.name,
-        description: event.description,
-        startImmediately: event.startImmediately,
-      );
-      emit(RoomCreated(room));
-    } catch (e) {
-      debugPrint('❌ ROOM: create failed → $e');
-      emit(RoomError(e.toString()));
-    }
-  }
-
-  Future<void> _onRoomLoadRequested(
-    RoomLoadRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    emit(const RoomLoading());
-    try {
-      final room = await _roomRepository.getRoom(event.roomId);
-      final members = await _roomRepository.getRoomMembers(event.roomId);
-      emit(RoomLoaded(room: room, members: members));
-    } catch (e) {
-      debugPrint('❌ ROOM: load failed → $e');
-      emit(RoomError(e.toString()));
-    }
-  }
-
-  Future<void> _onRoomJoinByCodeRequested(
-    RoomJoinByCodeRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    emit(const RoomLoading());
-    try {
-      final room = await _roomRepository.joinRoomByCode(event.roomCode);
-      emit(RoomJoined(room));
-    } catch (e) {
-      debugPrint('❌ ROOM: join failed → $e');
-      emit(RoomError(e.toString()));
-    }
-  }
-
-  Future<void> _onRoomStartRequested(
-    RoomStartRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    try {
-      final room = await _roomRepository.startRoom(event.roomId);
-      final members = await _roomRepository.getRoomMembers(event.roomId);
-      emit(RoomLoaded(room: room, members: members));
-    } catch (e) {
-      emit(RoomError(e.toString()));
-    }
-  }
-
-  Future<void> _onRoomEndRequested(
-    RoomEndRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    try {
-      final room = await _roomRepository.endRoom(event.roomId);
-      emit(RoomEnded(room));
-    } catch (e) {
-      emit(RoomError(e.toString()));
-    }
-  }
-
-  Future<void> _onRoomLeaveRequested(
-    RoomLeaveRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    try {
-      await _roomRepository.leaveRoom(event.roomId);
-      emit(RoomLeftState(event.roomId));
-    } catch (e) {
-      emit(RoomError(e.toString()));
-    }
-  }
-
-  Future<void> _onRoomSubscribeRequested(
-    RoomSubscribeRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    _channel = _roomRepository.subscribeToRoom(
-      roomId: event.roomId,
-      onRoomUpdate: (room) => add(_RoomUpdated(room)),
-      onMembersUpdate: (members) => add(_RoomMembersUpdated(members)),
-    );
-    debugPrint('✅ ROOM: subscribed to ${event.roomId}');
-  }
-
-  Future<void> _onRoomUnsubscribeRequested(
-    RoomUnsubscribeRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    if (_channel != null) {
-      _roomRepository.unsubscribe(_channel!);
-      _channel = null;
-    }
-  }
-
-  Future<void> _onGroupRoomsLoadRequested(
-    GroupRoomsLoadRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    try {
-      final rooms = await _roomRepository.getGroupRooms(event.groupId);
-      emit(GroupRoomsLoaded(rooms));
-    } catch (e) {
-      emit(RoomError(e.toString()));
-    }
-  }
-
-  void _onRoomUpdated(_RoomUpdated event, Emitter<RoomState> emit) {
-    if (state is RoomLoaded) {
-      final current = state as RoomLoaded;
-      if (event.room.status == 'ended') {
-        emit(RoomEnded(event.room));
-        return;
+    on<RoomLoadRequested>((e, emit) async {
+      if (state is! RoomLoaded) emit(const RoomLoading());
+      await _try(emit, () => _load(e.roomId, emit));
+    });
+    on<RoomCreateRequested>((e, emit) async {
+      emit(const RoomLoading());
+      await _try(emit, () async {
+        emit(RoomCreated(await _rooms.createRoom(
+          groupId: e.groupId,
+          name: e.name,
+          description: e.description,
+          startImmediately: e.startImmediately,
+        )));
+      });
+    });
+    on<RoomJoinByCodeRequested>((e, emit) async {
+      emit(const RoomLoading());
+      await _try(emit,
+          () async => emit(RoomJoined(await _rooms.joinRoomByCode(e.roomCode))));
+    });
+    on<RoomJoinRequested>((e, emit) => _try(emit, () async {
+          await _rooms.joinRoom(e.roomId);
+          await _load(e.roomId, emit);
+        }));
+    on<RoomStartRequested>((e, emit) => _try(emit, () async {
+          await _rooms.startRoom(e.roomId);
+          await _load(e.roomId, emit);
+        }));
+    on<RoomEndRequested>((e, emit) => _try(emit,
+        () async => emit(RoomEnded(await _rooms.endRoom(e.roomId)))));
+    on<RoomLeaveRequested>((e, emit) => _try(emit, () async {
+          await _rooms.leaveRoom(e.roomId);
+          await _signals?.cancel();
+          emit(RoomLeftState(e.roomId));
+        }));
+    on<RoomDeleteRequested>((e, emit) async {
+      await _try(emit, () => _rooms.deleteRoom(e.roomId));
+      add(GroupRoomsLoadRequested(e.groupId));
+    });
+    on<GroupRoomsLoadRequested>((e, emit) => _try(
+        emit,
+        () async =>
+            emit(GroupRoomsLoaded(await _rooms.getGroupRooms(e.groupId)))));
+    on<MyRecentRoomsLoadRequested>((e, emit) async {
+      try {
+        emit(MyRecentRoomsLoaded(await _rooms.getMyRecentRooms()));
+      } catch (error) {
+        // Offline: the screen keeps the rooms it already shows.
+        debugPrint('Recent rooms did not load: $error');
       }
-      emit(RoomLoaded(room: event.room, members: current.members));
-    }
+    });
+    on<_RoomSignalled>(_onSignal);
   }
 
-  void _onRoomMembersUpdated(
-      _RoomMembersUpdated event, Emitter<RoomState> emit) {
-    if (state is RoomLoaded) {
-      final current = state as RoomLoaded;
-      emit(RoomLoaded(room: current.room, members: event.members));
-    }
-  }
-
-  Future<void> _onRoomDeleteRequested(
-    RoomDeleteRequested event,
-    Emitter<RoomState> emit,
-  ) async {
+  /// Shows a problem without losing the room that is on screen.
+  Future<void> _try(
+      Emitter<RoomState> emit, Future<void> Function() work) async {
+    final before = state;
     try {
-      await _roomRepository.deleteRoom(event.roomId);
-      final rooms = await _roomRepository.getGroupRooms(event.groupId);
-      emit(GroupRoomsLoaded(rooms));
-    } catch (e) {
-      emit(RoomError(e.toString()));
+      await work();
+    } catch (error) {
+      debugPrint('Room action failed: $error');
+      emit(RoomError(errorText(error)));
+      if (before is RoomLoaded) emit(before);
     }
   }
 
-  Future<void> _onMyRecentRoomsLoadRequested(
-    MyRecentRoomsLoadRequested event,
-    Emitter<RoomState> emit,
-  ) async {
-    try {
-      final rooms = await _roomRepository.getMyRecentRooms();
-      emit(MyRecentRoomsLoaded(rooms));
-    } catch (e) {
-      debugPrint('❌ ROOM: my recent rooms failed → $e');
-      emit(MyRecentRoomsLoaded(const []));
+  Future<void> _load(String roomId, Emitter<RoomState> emit) async {
+    final before = state;
+    final room = await _rooms.getRoom(roomId);
+    final loaded =
+        RoomLoaded(room: room, members: await _rooms.getRoomMembers(roomId));
+    if (room.status == RoomStatus.ended &&
+        before is RoomLoaded &&
+        before.room.status != RoomStatus.ended) {
+      emit(RoomEnded(room));
+      return;
+    }
+    emit(loaded);
+    final me = Supabase.instance.client.auth.currentUser?.id ?? '';
+    if (loaded.isMember(me) && room.status != RoomStatus.ended) {
+      _signals ??=
+          _channels.watch(roomId).listen((s) => add(_RoomSignalled(s)));
+    }
+  }
+
+  Future<void> _onSignal(_RoomSignalled e, Emitter<RoomState> emit) async {
+    final current = state;
+    if (current is! RoomLoaded) return;
+    switch (e.signal.name) {
+      case 'connected' || 'room_changed' || 'members_changed':
+        try {
+          await _load(current.room.id, emit);
+        } catch (error) {
+          if (!isOffline(error)) emit(RoomError(errorText(error)));
+        }
     }
   }
 
   @override
   Future<void> close() {
-    if (_channel != null) {
-      _roomRepository.unsubscribe(_channel!);
-    }
+    _signals?.cancel();
     return super.close();
   }
 }

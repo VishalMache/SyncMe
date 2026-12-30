@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import '../bloc/chat_bloc.dart';
 import '../model/chat_message_model.dart';
+import '../../../core/services/fcm_service.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/shimmer_loading.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
@@ -24,6 +26,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
   late final ChatBloc _chatBloc;
+  late final FcmService _push;
   late AnimationController _topoController;
 
   String get _currentUid => Supabase.instance.client.auth.currentUser?.id ?? '';
@@ -33,6 +36,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     super.initState();
     _chatBloc = context.read<ChatBloc>();
     _chatBloc.add(ChatStarted(widget.roomId));
+    _push = context.read<FcmService>()..openChatRoom = widget.roomId;
     
     _topoController = AnimationController(
       vsync: this,
@@ -45,13 +49,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
     _messageController.dispose();
     _scrollController.dispose();
     _topoController.dispose();
-    _chatBloc.add(const ChatStopped());
+    _chatBloc.add(ChatStopped(widget.roomId));
+    if (_push.openChatRoom == widget.roomId) _push.openChatRoom = null;
     super.dispose();
   }
 
   void _sendMessage() {
     final text = _messageController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _chatBloc.state is! ChatActive) return;
     _chatBloc.add(ChatMessageSent(text));
     _messageController.clear();
     
@@ -115,13 +120,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                   ),
                 ],
               ),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.info_outline_rounded, color: AppColors.secondary),
-                  onPressed: () {},
-                ),
-                const SizedBox(width: 12),
-              ],
             ),
           ),
         ),
@@ -178,7 +176,7 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                             showDateHeader = true;
                           } else {
                             final prevMsg = reversedMessages[index + 1];
-                            if (msg.timestamp.day != prevMsg.timestamp.day) {
+                            if (!DateUtils.isSameDay(msg.timestamp, prevMsg.timestamp)) {
                               showDateHeader = true;
                             }
                           }
@@ -186,9 +184,14 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                           return Column(
                             children: [
                               if (showDateHeader) _buildDateHeader(msg.timestamp),
-                              _MessageBubble(
-                                message: msg,
-                                isMine: isMine,
+                              GestureDetector(
+                                onTap: msg.status == MessageStatus.failed
+                                    ? () => _chatBloc.add(ChatRetryRequested(msg.id))
+                                    : null,
+                                child: _MessageBubble(
+                                  message: msg,
+                                  isMine: isMine,
+                                ),
                               ),
                             ],
                           );
@@ -210,9 +213,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
   Widget _buildDateHeader(DateTime date) {
     final now = DateTime.now();
     String label;
-    if (date.day == now.day && date.month == now.month && date.year == now.year) {
+    if (DateUtils.isSameDay(date, now)) {
       label = 'TODAY';
-    } else if (date.day == now.day - 1 && date.month == now.month && date.year == now.year) {
+    } else if (DateUtils.isSameDay(date, DateUtils.addDaysToDate(now, -1))) {
       label = 'YESTERDAY';
     } else {
       label = DateFormat('MMM d, y').format(date).toUpperCase();
@@ -259,16 +262,6 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
       ),
       child: Row(
         children: [
-          // Attachment Button
-          Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.add_rounded, color: AppColors.secondary),
-          ),
-          const SizedBox(width: 12),
           // Input
           Expanded(
             child: Container(
@@ -281,7 +274,10 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
               child: TextField(
                 controller: _messageController,
                 textCapitalization: TextCapitalization.sentences,
-                maxLines: null,
+                minLines: 1,
+                maxLines: 5,
+                maxLength: Validators.maxChatMessageLength,
+                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
                 style: AppTextStyles.bodyMedium,
                 decoration: InputDecoration(
                   hintText: 'Share an update...',
@@ -353,7 +349,7 @@ class _MessageBubble extends StatelessWidget {
               ),
               child: Center(
                 child: Text(
-                  message.senderName[0].toUpperCase(),
+                  message.senderName.characters.first.toUpperCase(),
                   style: AppTextStyles.labelSmall.copyWith(
                     color: AppColors.primary,
                     fontWeight: FontWeight.bold,
@@ -451,7 +447,11 @@ class _MessageBubble extends StatelessWidget {
     if (message.status == MessageStatus.pending) {
       return const Icon(Icons.access_time_rounded, size: 10, color: Colors.white70);
     }
-    return const Icon(Icons.done_all_rounded, size: 12, color: Colors.white);
+    if (message.status == MessageStatus.failed) {
+      return const Text('Not sent. Tap to retry.',
+          style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold));
+    }
+    return const Icon(Icons.done_rounded, size: 12, color: Colors.white);
   }
 }
 

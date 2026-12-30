@@ -16,25 +16,19 @@ enum PinState {
 extension PinStateX on PinState {
   static const _offlineThreshold = Duration(minutes: 2);
 
+  /// True when nothing was heard from the member for two minutes.
+  static bool isStale(Map<String, dynamic> payload) {
+    final seen = DateTime.tryParse(payload['timestamp'] as String? ?? '');
+    return seen != null && DateTime.now().difference(seen) > _offlineThreshold;
+  }
+
   /// Resolve pin state from a broadcast payload.
   static PinState from({
     required Map<String, dynamic> payload,
     required String currentUid,
   }) {
-    final userId = payload['user_id'] as String? ?? '';
-    if (userId == currentUid) return PinState.self;
-
+    if (payload['user_id'] == currentUid) return PinState.self;
     if (payload['is_sos'] == true) return PinState.sos;
-
-    final ts = payload['timestamp'] as String?;
-    if (ts != null) {
-      final lastSeen = DateTime.tryParse(ts)?.toLocal();
-      if (lastSeen != null &&
-          DateTime.now().difference(lastSeen) > _offlineThreshold) {
-        return PinState.offline;
-      }
-    }
-
-    return PinState.other;
+    return isStale(payload) ? PinState.offline : PinState.other;
   }
 }

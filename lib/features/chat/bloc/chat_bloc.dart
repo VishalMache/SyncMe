@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:uuid/uuid.dart';
 import '../../../core/services/connectivity_service.dart';
+import '../../../core/services/room_channel_service.dart';
+import '../../../core/utils/api_errors.dart';
 import '../model/chat_message_model.dart';
 import '../repository/chat_repository.dart';
 import 'chat_event.dart';
@@ -12,170 +15,138 @@ export 'chat_event.dart';
 export 'chat_state.dart';
 
 class ChatBloc extends Bloc<ChatEvent, ChatState> {
-  final ChatRepository _chatRepository;
-  final ConnectivityService _connectivityService;
-  final SupabaseClient _client = Supabase.instance.client;
-  
-  RealtimeChannel? _channel;
-  StreamSubscription? _connectivitySub;
+  final ChatRepository _repository;
+  final RoomChannelService _channels;
+  late final StreamSubscription<bool> _online;
+  StreamSubscription<RoomSignal>? _signals;
+  bool _flushing = false;
+
+  String get _me => Supabase.instance.client.auth.currentUser?.id ?? '';
 
   ChatBloc({
     required ChatRepository chatRepository,
-    required ConnectivityService connectivityService,
-  })  : _chatRepository = chatRepository,
-        _connectivityService = connectivityService,
-        super(ChatInitial()) {
-    on<ChatStarted>(_onChatStarted);
-    on<ChatMessageSent>(_onMessageSent);
-    on<ChatMessageReceived>(_onMessageReceived);
-    on<ChatOfflineFlushRequested>(_onOfflineFlushRequested);
-    on<ChatStopped>(_onChatStopped);
-
-    _connectivitySub = _connectivityService.onConnectivityChanged.listen((isConnected) {
-      if (isConnected) {
-        if (state is ChatActive) {
-          add(const ChatOfflineFlushRequested());
-        }
+    required RoomChannelService channels,
+    required ConnectivityService connectivity,
+  })  : _repository = chatRepository,
+        _channels = channels,
+        super(const ChatInitial()) {
+    on<ChatStarted>(_onStarted);
+    on<ChatStopped>((e, emit) {
+      // Another chat may already be open.
+      final s = state;
+      if (s is ChatActive && s.roomId != e.roomId) return;
+      _signals?.cancel();
+      _signals = null;
+      emit(const ChatInitial());
+    });
+    on<ChatMessageSent>(_onSent);
+    on<ChatRetryRequested>((e, emit) async {
+      final s = state;
+      if (s is! ChatActive) return;
+      final message = s.messages.where((m) => m.id == e.messageId).firstOrNull;
+      if (message?.status != MessageStatus.failed) return;
+      final again = message!.copyWith(status: MessageStatus.pending);
+      await _repository.queue(again);
+      emit(s.merge([again]));
+      add(const ChatFlushRequested());
+    });
+    on<ChatFlushRequested>(_onFlush);
+    on<ChatSignalReceived>((e, emit) async {
+      final s = state;
+      if (s is! ChatActive) return;
+      if (e.signal.name == 'chat_message') {
+        emit(s.merge([ChatMessageModel.fromJson(e.signal.data)]));
+      } else if (e.signal.name == 'connected') {
+        await _loadHistory(s.roomId, emit);
       }
     });
+    _online = connectivity.onConnectivityChanged
+        .where((online) => online)
+        .listen((_) => add(const ChatFlushRequested()));
   }
 
-  String get _currentUid => _client.auth.currentUser?.id ?? '';
-  String get _currentName => _client.auth.currentUser?.userMetadata?['full_name'] ?? 'User';
+  Future<void> _onStarted(ChatStarted e, Emitter<ChatState> emit) async {
+    await _signals?.cancel();
+    _signals = _channels
+        .watch(e.roomId)
+        .listen((s) => add(ChatSignalReceived(s)));
+    emit(const ChatInitial());
+    await _loadHistory(e.roomId, emit, first: true);
+    add(const ChatFlushRequested());
+  }
 
-  Future<void> _onChatStarted(
-    ChatStarted event,
-    Emitter<ChatState> emit,
-  ) async {
-    final roomId = event.roomId;
-    
-    // 1. Fetch DB history
-    final dbMessages = await _chatRepository.getMessages(roomId);
-    
-    // 2. Fetch offline queue
-    final queued = _chatRepository.getQueuedMessages(roomId);
-
-    // Merge them and display
-    final allMessages = [...dbMessages, ...queued]
-      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-
-    emit(ChatActive(roomId: roomId, messages: allMessages));
-
-    // 3. Setup Broadcast channel `room:{roomId}:chat`
-    _channel?.unsubscribe();
-    _channel = _client.channel('room:$roomId:chat');
-    
-    _channel!.onBroadcast(
-        event: 'message',
-        callback: (payload) {
-          if (payload['sender_id'] == _currentUid) return; // ignore our own reflections
-          
-          final msg = ChatMessageModel.fromJson(Map<String,dynamic>.from(payload), status: MessageStatus.sent);
-          add(ChatMessageReceived(msg));
-        })
-        .subscribe();
-        
-    // In case we're online at start, ensure flush exists
-    if (_connectivityService.isConnected) {
-      add(const ChatOfflineFlushRequested());
+  Future<void> _loadHistory(String roomId, Emitter<ChatState> emit,
+      {bool first = false}) async {
+    var saved = const <ChatMessageModel>[];
+    try {
+      saved = await _repository.getMessages(roomId);
+    } catch (e) {
+      debugPrint('Chat history did not load: $e');
     }
+    final s = state;
+    if (s is ChatActive ? s.roomId != roomId : !first) return;
+    final base =
+        s is ChatActive ? s : ChatActive(roomId: roomId, messages: const []);
+    emit(base.merge(_repository.queued(_me, roomId: roomId)).merge(saved));
   }
 
-  Future<void> _onMessageSent(
-    ChatMessageSent event,
-    Emitter<ChatState> emit,
-  ) async {
-    if (state is! ChatActive) return;
-    final st = state as ChatActive;
-
-    final msgId = const Uuid().v4();
-    final isOnline = _connectivityService.isConnected;
-
-    final msg = ChatMessageModel(
-      id: msgId,
-      roomId: st.roomId,
-      senderId: _currentUid,
-      senderName: _currentName,
-      content: event.content,
+  Future<void> _onSent(ChatMessageSent e, Emitter<ChatState> emit) async {
+    final s = state;
+    if (s is! ChatActive) return;
+    final message = ChatMessageModel(
+      id: const Uuid().v4(),
+      roomId: s.roomId,
+      senderId: _me,
+      senderName: 'You', // The server fills in the real name.
+      content: e.content,
       timestamp: DateTime.now(),
-      status: isOnline ? MessageStatus.sent : MessageStatus.pending,
+      status: MessageStatus.pending,
     );
-
-    // Optimistically update UI
-    emit(st.copyWith(messages: List.from(st.messages)..add(msg)));
-
-    if (isOnline) {
-      // 1. Instant delivery via broadcast
-      _channel?.sendBroadcastMessage(
-        event: 'message',
-        payload: msg.toJson(),
-      );
-      // 2. DB persist
-      await _chatRepository.saveMessage(msg);
-    } else {
-      // Store in Hive queue
-      await _chatRepository.queueMessage(msg);
-    }
+    emit(s.merge([message]));
+    await _repository.queue(message);
+    add(const ChatFlushRequested());
   }
 
-  void _onMessageReceived(
-    ChatMessageReceived event,
-    Emitter<ChatState> emit,
-  ) {
-    if (state is! ChatActive) return;
-    final st = state as ChatActive;
-    
-    if (st.messages.any((m) => m.id == event.message.id)) return;
-    
-    emit(st.copyWith(messages: List.from(st.messages)..add(event.message)));
-  }
-
-  Future<void> _onOfflineFlushRequested(
-    ChatOfflineFlushRequested event,
-    Emitter<ChatState> emit,
-  ) async {
-    if (state is! ChatActive) return;
-    final st = state as ChatActive;
-
-    final queued = _chatRepository.getQueuedMessages(st.roomId);
-    if (queued.isEmpty) return;
-
-    for (var msg in queued) {
-      // Broadcast it
-      _channel?.sendBroadcastMessage(
-        event: 'message',
-        payload: msg.toJson(),
-      );
-      // Save to DB
-      await _chatRepository.saveMessage(msg);
-      // Dequeue locally
-      await _chatRepository.dequeueMessage(msg.id);
-    }
-
-    // Update UI states from pending -> sent
-    final updatedMessages = st.messages.map((m) {
-      if (queued.any((q) => q.id == m.id)) {
-        return m.copyWith(status: MessageStatus.sent);
+  Future<void> _onFlush(ChatFlushRequested e, Emitter<ChatState> emit) async {
+    if (_flushing) return;
+    _flushing = true;
+    try {
+      while (true) {
+        final next = _repository
+            .queued(_me)
+            .where((m) => m.status == MessageStatus.pending)
+            .firstOrNull;
+        if (next == null) return;
+        ChatMessageModel result;
+        try {
+          result = await _repository.send(next);
+          await _repository.unqueue(next.id);
+        } on RuleException {
+          // Refused for good, for example after leaving the room.
+          result = next.copyWith(status: MessageStatus.failed);
+          await _repository.queue(result);
+        }
+        final s = state;
+        if (s is ChatActive && s.roomId == next.roomId) {
+          emit(s.merge([result]));
+        }
       }
-      return m;
-    }).toList();
-
-    emit(st.copyWith(messages: updatedMessages));
-  }
-
-  void _onChatStopped(
-    ChatStopped event,
-    Emitter<ChatState> emit,
-  ) {
-    _channel?.unsubscribe();
-    _channel = null;
-    emit(ChatInitial());
+    } catch (error) {
+      debugPrint('Messages stay on the phone for now: $error');
+      if (!isClosed) {
+        Timer(const Duration(seconds: 10), () {
+          if (!isClosed) add(const ChatFlushRequested());
+        });
+      }
+    } finally {
+      _flushing = false;
+    }
   }
 
   @override
   Future<void> close() {
-    _connectivitySub?.cancel();
-    _channel?.unsubscribe();
+    _online.cancel();
+    _signals?.cancel();
     return super.close();
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../bloc/group_bloc.dart';
 import '../model/group_model.dart';
 import '../model/member_model.dart';
@@ -16,7 +17,6 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/app_sizes.dart';
 import '../../../core/constants/app_radii.dart';
 import '../../../core/widgets/app_buttons.dart';
-import '../../../core/widgets/app_badges.dart';
 import '../../../core/widgets/empty_state.dart';
 
 class GroupDashboardScreen extends StatefulWidget {
@@ -107,8 +107,10 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> with Single
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Group deleted successfully')),
               );
-              context.go('/');
-            } else if (state is GroupError) {
+              context.go('/home');
+            } else if (state is GroupLeft && state.groupId == widget.groupId) {
+              context.go('/home');
+            } else if (state is GroupError && _group == null) {
               setState(() {
                 _groupError = state.message;
                 _isLoadingGroup = false;
@@ -118,6 +120,9 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> with Single
         ),
         BlocListener<RoomBloc, RoomState>(
           listener: (context, state) {
+            if (state is RoomCreated && state.room.groupId == widget.groupId) {
+              context.read<RoomBloc>().add(GroupRoomsLoadRequested(widget.groupId));
+            }
             if (state is GroupRoomsLoaded) {
               setState(() {
                 _rooms = state.rooms.where((r) => r.groupId == widget.groupId).toList();
@@ -487,7 +492,12 @@ class _GroupDashboard extends StatelessWidget {
             final room = roomList[index];
             return Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: _RoomCard(room: room, onDelete: () => onDeleteRoom(room.id)),
+              child: _RoomCard(
+                room: room,
+                onDelete: {room.createdBy, group.ownerId}.contains(Supabase.instance.client.auth.currentUser?.id)
+                    ? () => onDeleteRoom(room.id)
+                    : null,
+              ),
             );
           },
           childCount: roomList.length,
@@ -631,14 +641,12 @@ class _ActionCard extends StatelessWidget {
 
 class _RoomCard extends StatelessWidget {
   final RoomModel room;
-  final VoidCallback onDelete;
+  final VoidCallback? onDelete;
 
   const _RoomCard({required this.room, required this.onDelete});
 
   @override
   Widget build(BuildContext context) {
-    final isActive = room.status == 'active';
-    
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -728,7 +736,7 @@ class _RoomCard extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (!isActive && room.status == 'ended')
+                    if (onDelete != null && room.status == 'ended')
                       IconButton(
                         onPressed: onDelete,
                         icon: Container(

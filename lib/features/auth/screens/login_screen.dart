@@ -143,12 +143,12 @@ class LoginScreen extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        _LegalLink(text: 'Terms of Service', onTap: () {}),
+                        _LegalLink(text: 'Terms of Service', onTap: () => context.push('/terms')),
                         Text(
                           ' · ',
                           style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted),
                         ),
-                        _LegalLink(text: 'Privacy Policy', onTap: () {}),
+                        _LegalLink(text: 'Privacy Policy', onTap: () => context.push('/privacy')),
                       ],
                     ),
                   ],

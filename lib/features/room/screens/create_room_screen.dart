@@ -48,15 +48,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       listener: (context, state) {
         if (state is RoomCreated) {
           setState(() => _isSubmitting = false);
-          context.pop();
+          context.pushReplacement('/room/${state.room.id}');
         } else if (state is RoomError) {
           setState(() => _isSubmitting = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.message),
-              backgroundColor: AppColors.error,
-            ),
-          );
         }
       },
       child: Scaffold(

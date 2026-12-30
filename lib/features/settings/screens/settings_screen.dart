@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../profile/bloc/profile_bloc.dart';
 import '../../../core/constants/app_colors.dart';
@@ -20,11 +20,17 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _locationGranted = false;
   bool _notificationGranted = false;
+  String _version = '';
 
   @override
   void initState() {
     super.initState();
     _checkPermissions();
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) {
+        setState(() => _version = 'SyncMe ${info.version} (${info.buildNumber})');
+      }
+    });
   }
 
   Future<void> _checkPermissions() async {
@@ -44,6 +50,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       listener: (context, state) {
         if (state is AuthUnauthenticated) {
           context.go('/login');
+        } else if (state is AuthAuthenticated && state.problem != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(state.problem!)));
         }
       },
       child: Scaffold(
@@ -130,8 +139,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       _SettingsTile(
                         icon: Icons.delete_outline_rounded,
-                        title: 'Clear Local Cache',
-                        subtitle: 'Free up space (offline chats, map tiles)',
+                        title: 'Delete Unsent Messages',
+                        subtitle: 'Chat messages still waiting on this phone',
                         iconBackgroundColor: AppColors.warning.withOpacity(0.15),
                         iconColor: AppColors.warning,
                         onTap: () => _confirmClearCache(context),
@@ -149,19 +158,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _SettingsTile(
                         icon: Icons.privacy_tip_rounded,
                         title: 'Privacy Policy',
-                        onTap: () => _launchUrl('https://syncup.app/privacy'),
+                        onTap: () => context.push('/privacy'),
                       ),
                       const _Divider(),
                       _SettingsTile(
                         icon: Icons.description_rounded,
                         title: 'Terms of Service',
-                        onTap: () => _launchUrl('https://syncup.app/terms'),
+                        onTap: () => context.push('/terms'),
                       ),
                       const _Divider(),
-                      const _SettingsTile(
+                      _SettingsTile(
                         icon: Icons.info_outline_rounded,
                         title: 'App Version',
-                        subtitle: 'TrekSync v1.2.0',
+                        subtitle: _version,
                         showArrow: false,
                       ),
                     ],
@@ -200,6 +209,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                         ),
                       ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+                  Center(
+                    child: TextButton(
+                      onPressed: _deleteAccount,
+                      child: const Text('Delete account',
+                          style: TextStyle(color: AppColors.error)),
                     ),
                   ),
 
@@ -242,7 +260,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         String? avatarUrl;
 
         if (state is ProfileLoaded) {
-          name = state.user.displayName ?? 'Explorer';
+          name = state.user.displayName;
           phone = state.user.phone ?? 'Add your phone number';
           avatarUrl = state.user.avatarUrl;
         }
@@ -297,23 +315,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         phone,
                         style: AppTextStyles.bodyMedium.copyWith(color: Colors.white.withOpacity(0.8)),
                       ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          'PRO TREKKER',
-                          style: AppTextStyles.bodySmall.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.0,
-                            fontSize: 10,
-                          ),
-                        ),
-                      )
                     ],
                   ),
                 ),
@@ -333,7 +334,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text('$name Permission Required',
             style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
         content: Text(
-          'SyncUp needs $name permission to work properly. '
+          'SyncMe needs $name permission to work properly. '
           'Please enable it in your device settings.',
           style: const TextStyle(fontFamily: 'Poppins'),
         ),
@@ -359,11 +360,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Clear Cache',
+        title: const Text('Delete unsent messages',
             style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600)),
         content: const Text(
-          'This will remove all offline data including queued chat messages '
-          'and cached locations. This action cannot be undone.',
+          'Messages that were not sent yet are deleted and never reach your '
+          'group. This cannot be undone.',
           style: TextStyle(fontFamily: 'Poppins'),
         ),
         actions: [
@@ -380,13 +381,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      await HiveService.locationCache.clear();
       await HiveService.chatQueue.clear();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cache cleared successfully')),
+          const SnackBar(content: Text('Unsent messages deleted')),
         );
       }
+    }
+  }
+
+  Future<void> _deleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete account?'),
+        content: const Text(
+          'Your profile, routes, positions, and messages are deleted for good. '
+          'Groups you own pass to another member, or are deleted if you are '
+          'the only one. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete account',
+                style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      context.read<AuthBloc>().add(const AccountDeleteRequested());
     }
   }
 
@@ -414,20 +442,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
 
     if (confirmed == true && mounted) {
-      await HiveService.appPrefs.clear();
-      await HiveService.locationCache.clear();
-      if (mounted) {
-        context.read<AuthBloc>().add(const SignOutRequested());
-      }
+      this.context.read<AuthBloc>().add(const SignOutRequested());
     }
   }
 
-  Future<void> _launchUrl(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
 }
 
 // ── Building blocks ─────────────────────────────────────────────────────────

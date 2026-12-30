@@ -20,9 +20,6 @@ class _SplashScreenState extends State<SplashScreen>
 
   bool _hasNavigated = false;
 
-  /// Holds the auth state if it arrives before the animation finishes.
-  AuthState? _pendingAuthState;
-
   @override
   void initState() {
     super.initState();
@@ -56,8 +53,7 @@ class _SplashScreenState extends State<SplashScreen>
     // When animation completes, navigate if auth is already resolved
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
-        final pending = _pendingAuthState;
-        if (pending != null) _navigate(context, pending);
+        _navigate(context, context.read<AuthBloc>().state);
       }
     });
 
@@ -72,6 +68,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   void _navigate(BuildContext context, AuthState state) {
     if (_hasNavigated || !mounted) return;
+    if (state is AuthInitial || state is AuthLoading) return;
     _hasNavigated = true;
 
     if (state is AuthAuthenticated) {
@@ -92,7 +89,6 @@ class _SplashScreenState extends State<SplashScreen>
           current is AuthUnauthenticated ||
           current is AuthError,
       listener: (context, state) {
-        _pendingAuthState = state;
         // Navigate immediately if animation already done, else wait for callback
         if (_controller.isCompleted) {
           _navigate(context, state);
