@@ -24,6 +24,8 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -67,15 +69,15 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>SyncUp needs access to your location to track your trek and share it with your group.</string>
+	<string>SyncMe needs access to your location to track your trek and share it with your group.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>SyncUp needs location access even in the background to ensure your group can see your position during long treks.</string>
+	<string>SyncMe needs location access even in the background to ensure your group can see your position during long treks.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>SyncUp needs location access in the background to keep your trek path accurate.</string>
+	<string>SyncMe needs location access in the background to keep your trek path accurate.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>SyncUp needs camera access to scan group invite QR codes.</string>
+	<string>SyncMe uses the camera when you take a profile photo.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>SyncUp needs photo library access so you can upload your profile avatar.</string>
+	<string>SyncMe needs photo library access so you can upload your profile avatar.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

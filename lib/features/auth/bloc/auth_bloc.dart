@@ -2,10 +2,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as supa;
 import '../model/user_model.dart';
 import '../repository/auth_repository.dart';
-import '../../../core/services/fcm_service.dart';
+import '../../../core/utils/api_errors.dart';
 
 // ── Events ───────────────────────────────────────────────────────────────────
 
@@ -27,18 +27,14 @@ class SignOutRequested extends AuthEvent {
   const SignOutRequested();
 }
 
-class FcmTokenUpdateRequested extends AuthEvent {
-  final String token;
-  const FcmTokenUpdateRequested(this.token);
-  @override
-  List<Object?> get props => [token];
+class AccountDeleteRequested extends AuthEvent {
+  const AccountDeleteRequested();
 }
 
-class _AuthStateChanged extends AuthEvent {
-  final Session? session;
-  const _AuthStateChanged(this.session);
-  @override
-  List<Object?> get props => [session];
+/// Supabase reported a completed sign-in, or a login that is no longer valid.
+class _SessionChanged extends AuthEvent {
+  final bool signedIn;
+  const _SessionChanged(this.signedIn);
 }
 
 // ── States ───────────────────────────────────────────────────────────────────
@@ -59,9 +55,12 @@ class AuthLoading extends AuthState {
 
 class AuthAuthenticated extends AuthState {
   final UserModel user;
-  const AuthAuthenticated(this.user);
+
+  /// Something that went wrong while staying signed in.
+  final String? problem;
+  const AuthAuthenticated(this.user, {this.problem});
   @override
-  List<Object?> get props => [user];
+  List<Object?> get props => [user, problem];
 }
 
 class AuthUnauthenticated extends AuthState {
@@ -78,178 +77,103 @@ class AuthError extends AuthState {
 // ── Bloc ─────────────────────────────────────────────────────────────────────
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
-  final AuthRepository _authRepository;
-  StreamSubscription? _supabaseAuthSub;
+  final AuthRepository _repository;
 
-  AuthBloc({required AuthRepository authRepository})
-      : _authRepository = authRepository,
+  /// Stops sharing and unregisters this phone while the login still works.
+  final Future<void> Function() _beforeSignOut;
+
+  /// Removes personal data from this phone.
+  final Future<void> Function() _afterSignOut;
+  late final StreamSubscription<supa.AuthState> _sub;
+
+  AuthBloc({
+    required AuthRepository authRepository,
+    required Future<void> Function() beforeSignOut,
+    required Future<void> Function() afterSignOut,
+  })  : _repository = authRepository,
+        _beforeSignOut = beforeSignOut,
+        _afterSignOut = afterSignOut,
         super(const AuthInitial()) {
-    on<AuthStarted>(_onAuthStarted);
-    on<GoogleSignInRequested>(_onGoogleSignInRequested);
-    on<SignOutRequested>(_onSignOutRequested);
-    on<FcmTokenUpdateRequested>(_onFcmTokenUpdateRequested);
-    on<_AuthStateChanged>(_onAuthStateChanged);
-
-    _listenToSupabaseAuthChanges();
-  }
-
-  // ── Handlers ─────────────────────────────────────────────────────────────
-
-  Future<void> _onAuthStarted(
-    AuthStarted event,
-    Emitter<AuthState> emit,
-  ) async {
-    emit(const AuthLoading());
-    try {
-      debugPrint('🔄 AUTH: checking existing session...');
-      final user = await _authRepository.getCurrentUser();
-      if (user != null) {
-        debugPrint('✅ AUTH: existing session found → ${user.email}');
-        emit(AuthAuthenticated(user));
-        _initFcm();
-      } else {
-        debugPrint('ℹ️ AUTH: no existing session');
+    on<AuthStarted>((e, emit) => _enter(emit));
+    on<GoogleSignInRequested>((e, emit) async {
+      emit(const AuthLoading());
+      try {
+        await _repository.signInWithGoogle();
+        // The user may close the browser, so the button must work again.
         emit(const AuthUnauthenticated());
+      } catch (error) {
+        debugPrint('Sign-in did not open: $error');
+        emit(AuthError(errorText(error)));
       }
-    } catch (e) {
-      debugPrint('❌ AUTH: session check failed → $e');
-      emit(const AuthUnauthenticated());
-    }
-  }
-
-  Future<void> _onGoogleSignInRequested(
-    GoogleSignInRequested event,
-    Emitter<AuthState> emit,
-  ) async {
-    emit(const AuthLoading());
-    try {
-      debugPrint('🔄 AUTH: opening Google sign-in browser...');
-      await _authRepository.signInWithGoogle();
-      // Completion handled by _AuthStateChanged via onAuthStateChange
-    } catch (e) {
-      debugPrint('❌ AUTH: Google sign-in error → $e');
-      emit(AuthError(e.toString()));
-    }
-  }
-
-  Future<void> _onSignOutRequested(
-    SignOutRequested event,
-    Emitter<AuthState> emit,
-  ) async {
-    emit(const AuthLoading());
-    try {
-      await _authRepository.signOut();
-      emit(const AuthUnauthenticated());
-    } catch (e) {
-      emit(AuthError(e.toString()));
-    }
-  }
-
-  Future<void> _onFcmTokenUpdateRequested(
-    FcmTokenUpdateRequested event,
-    Emitter<AuthState> emit,
-  ) async {
-    try {
-      await _authRepository.updateFcmToken(event.token);
-    } catch (_) {
-      // Non-fatal
-    }
-  }
-
-  Future<void> _onAuthStateChanged(
-    _AuthStateChanged event,
-    Emitter<AuthState> emit,
-  ) async {
-    debugPrint('🔄 AUTH: _onAuthStateChanged triggered — session exists: ${event.session != null}');
-
-    if (event.session == null) {
-      debugPrint('ℹ️ AUTH: session null — emitting Unauthenticated');
-      emit(const AuthUnauthenticated());
-      return;
-    }
-
-    // Trigger profile/user load on sign-in, refreshment, or update
-    try {
-      debugPrint('🔄 AUTH: completeSignIn() starting...');
-      final user = await _authRepository.completeSignIn();
-      debugPrint('✅ AUTH: completeSignIn() success → ${user.email}');
-      
-      // Always emit to ensure state is fresh (handles userUpdated too)
-      emit(AuthAuthenticated(user));
-      _initFcm();
-    } catch (e, stack) {
-      debugPrint('❌ AUTH: completeSignIn() FAILED → $e');
-      debugPrint('❌ STACK: $stack');
-      emit(AuthError(e.toString()));
-    }
-  }
-
-  // ── FCM ───────────────────────────────────────────────────────────────────
-
-  void _initFcm() async {
-    try {
-      final token = await FcmService.requestPermissionAndGetToken();
-      if (token != null) {
-        add(FcmTokenUpdateRequested(token));
+    });
+    on<SignOutRequested>((e, emit) async {
+      emit(const AuthLoading());
+      await _beforeSignOut();
+      await _repository.signOut();
+      await _leave(emit);
+    });
+    on<AccountDeleteRequested>((e, emit) async {
+      final before = state;
+      if (before is! AuthAuthenticated) return;
+      try {
+        await _repository.deleteAccount();
+      } catch (error) {
+        debugPrint('Account was not deleted: $error');
+        emit(AuthAuthenticated(before.user,
+            problem:
+                'Your account was not deleted. Please check your connection and try again.'));
+        emit(before);
+        return;
       }
-    } catch (_) {
-      // Non-fatal
-    }
-  }
+      emit(const AuthLoading());
+      await _beforeSignOut();
+      await _repository.signOut();
+      await _repository.deleteSavedRoutes();
+      await _leave(emit);
+    });
+    on<_SessionChanged>((e, emit) async {
+      if (e.signedIn) {
+        await _enter(emit);
+      } else if (state is AuthAuthenticated) {
+        await _leave(emit);
+      }
+    });
 
-  // ── Supabase auth stream ──────────────────────────────────────────────────
-
-  void _listenToSupabaseAuthChanges() {
-    _supabaseAuthSub = Supabase.instance.client.auth.onAuthStateChange.listen(
+    _sub = supa.Supabase.instance.client.auth.onAuthStateChange.listen(
       (data) {
-        final event = data.event;
-        debugPrint('📡 AUTH_SUB: Received change event → $event');
-
-        switch (event) {
-          case AuthChangeEvent.signedIn:
-            add(_AuthStateChanged(data.session));
-            break;
-
-          case AuthChangeEvent.signedOut:
-            add(_AuthStateChanged(null));
-            break;
-
-          case AuthChangeEvent.tokenRefreshed:
-            // Always process token refresh to ensure session stays valid.
-            // If the refresh itself failed (session is null), force sign-out.
-            if (data.session == null) {
-              debugPrint('⚠️ AUTH: token refresh yielded null session — forcing sign-out');
-              add(const _AuthStateChanged(null));
-            } else {
-              debugPrint('🔄 AUTH: token refreshed — updating session');
-              add(_AuthStateChanged(data.session));
-            }
-            break;
-
-          case AuthChangeEvent.userUpdated:
-            // Handle profile updates (display name, avatar, etc.)
-            add(_AuthStateChanged(data.session));
-            break;
-
-          default:
-            debugPrint('ℹ️ AUTH_SUB: unhandled event → $event');
-            break;
+        // A renewed token changes nothing for the app.
+        if (data.event == supa.AuthChangeEvent.signedIn) {
+          add(const _SessionChanged(true));
+        } else if (data.event == supa.AuthChangeEvent.signedOut) {
+          add(const _SessionChanged(false));
         }
       },
-      onError: (error) {
-        debugPrint('❌ AUTH_SUB: stream error → $error');
-        // On stream error, check if session is still valid
-        final currentSession = Supabase.instance.client.auth.currentSession;
-        if (currentSession == null || currentSession.isExpired) {
-          add(const _AuthStateChanged(null));
-        }
-      },
+      // For example a renewal without connection. The login itself stays.
+      onError: (Object error) => debugPrint('Auth: $error'),
     );
+  }
+
+  Future<void> _enter(Emitter<AuthState> emit) async {
+    if (state is! AuthAuthenticated) emit(const AuthLoading());
+    try {
+      final user = await _repository.getCurrentUser();
+      emit(user == null ? const AuthUnauthenticated() : AuthAuthenticated(user));
+    } catch (error) {
+      debugPrint('Profile did not load: $error');
+      // Someone who is already signed in stays signed in.
+      if (state is AuthAuthenticated) return;
+      emit(AuthError(errorText(error)));
+    }
+  }
+
+  Future<void> _leave(Emitter<AuthState> emit) async {
+    await _afterSignOut();
+    emit(const AuthUnauthenticated());
   }
 
   @override
   Future<void> close() {
-    _supabaseAuthSub?.cancel();
+    _sub.cancel();
     return super.close();
   }
 }

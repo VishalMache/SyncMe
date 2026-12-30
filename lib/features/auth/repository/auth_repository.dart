@@ -1,146 +1,109 @@
-// ignore_for_file: use_null_aware_elements
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/services/hive_service.dart';
+import '../../../core/utils/api_errors.dart';
 import '../model/user_model.dart';
 
 class AuthRepository {
+  static const _cacheKey = 'current_user';
   final SupabaseClient _client = Supabase.instance.client;
 
-  // ── 1. Sign in with Google ──────────────────────────────────────────────
-  // Uses Supabase's default PKCE flow. The PKCE code verifier is stored by
-  // the Supabase SDK and verified when the callback deep link returns.
-  // Do NOT add response_type=token — that breaks PKCE state validation.
-  Future<void> signInWithGoogle() async {
-    await _client.auth.signInWithOAuth(
-      OAuthProvider.google,
-      redirectTo: 'com.syncup.app://login-callback/',
-      authScreenLaunchMode: LaunchMode.externalApplication,
-    );
-  }
+  /// Opens the browser. The sign-in completes through the callback link.
+  Future<void> signInWithGoogle() => _client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: 'com.syncup.app://login-callback/',
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
 
-  // ── 1b. Complete sign-in ─────────────────────────────────────────────────
-  // Called by AuthBloc after onAuthStateChange fires AuthChangeEvent.signedIn
-  Future<UserModel> completeSignIn() async {
-    final user = _client.auth.currentUser;
-    if (user == null) throw Exception('No authenticated user found');
-    return _upsertUserRecord(user);
-  }
-
-  // ── 2. Sign out ─────────────────────────────────────────────────────────
   Future<void> signOut() async {
-    await _client.auth.signOut();
-  }
-
-  // ── 3. Get current user ─────────────────────────────────────────────────
-  Future<UserModel?> getCurrentUser() async {
-    final authUser = _client.auth.currentUser;
-    if (authUser == null) return null;
-
-    final response = await _client
-        .from('users')
-        .select()
-        .eq('id', authUser.id)
-        .maybeSingle();
-
-    if (response == null) return null;
-
-    debugPrint('🔄 GET_USER: raw = $response');
-    return UserModel.fromJson(response);
-  }
-
-  // ── 4. Update profile ───────────────────────────────────────────────────
-  Future<UserModel> updateProfile({
-    String? displayName,
-    String? phone,
-    String? bio,
-    String? avatarUrl,
-  }) async {
-    final uid = _requireUid();
-
-    final updates = <String, dynamic>{
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-      if (displayName != null) 'display_name': displayName,
-      if (phone != null) 'phone': phone,
-      if (bio != null) 'bio': bio,
-      if (avatarUrl != null) 'avatar_url': avatarUrl,
-    };
-
-    final response = await _client
-        .from('users')
-        .update(updates)
-        .eq('id', uid)
-        .select()
-        .single();
-
-    return UserModel.fromJson(response);
-  }
-
-  // ── 5. Upload avatar ────────────────────────────────────────────────────
-  Future<String> uploadAvatar(File file) async {
-    final uid = _requireUid();
-    final path = '$uid/avatar.jpg';
-
-    await _client.storage.from('avatars').upload(
-          path,
-          file,
-          fileOptions: const FileOptions(
-            upsert: true,
-            contentType: 'image/jpeg',
-          ),
-        );
-
-    final publicUrl = _client.storage.from('avatars').getPublicUrl(path);
-    await updateProfile(avatarUrl: publicUrl);
-    return publicUrl;
-  }
-
-  // ── 6. Update FCM token ─────────────────────────────────────────────────
-  Future<void> updateFcmToken(String token) async {
-    await _client.functions.invoke(
-      'update-fcm-token',
-      body: {'fcm_token': token},
-    );
-  }
-
-  // ── Private helpers ─────────────────────────────────────────────────────
-
-  String _requireUid() {
-    final uid = _client.auth.currentUser?.id;
-    if (uid == null) throw Exception('User not authenticated');
-    return uid;
-  }
-
-  Future<UserModel> _upsertUserRecord(User authUser) async {
-    final metadata = authUser.userMetadata ?? {};
-    debugPrint('🔄 UPSERT: metadata = $metadata');
-
     try {
-      final response = await _client.from('users').upsert(
-        {
-          'id': authUser.id,
-          'google_uid': authUser.id,
-          'email': authUser.email ?? '',
-          'display_name': metadata['full_name'] ??
-              metadata['name'] ??
-              authUser.email ??
-              'User',
-          'avatar_url': metadata['avatar_url'] ?? metadata['picture'],
-          'created_at': DateTime.now().toUtc().toIso8601String(),
-          'updated_at': DateTime.now().toUtc().toIso8601String(),
-        },
-        onConflict: 'id',
-        ignoreDuplicates: false,
-      ).select().single();
+      await _client.auth.signOut();
+    } catch (e) {
+      // The login is already removed from this phone at this point.
+      debugPrint('Server did not confirm the sign-out: $e');
+    }
+  }
 
-      debugPrint('🔄 UPSERT: raw response = $response');
-      final model = UserModel.fromJson(response);
-      debugPrint('✅ UPSERT: parsed → ${model.email}');
-      return model;
-    } catch (e, stack) {
-      debugPrint('❌ UPSERT FAILED: $e');
-      debugPrint('❌ STACK: $stack');
+  Future<void> deleteAccount() => _client.functions.invoke('delete-account');
+
+  /// Route points that never reached the server.
+  Future<void> deleteSavedRoutes() => Hive.deleteBoxFromDisk('route_outbox');
+
+  /// The signed-in user's profile, or null when nobody is signed in.
+  /// Works offline with the last known profile. Creates it on first sign-in.
+  Future<UserModel?> getCurrentUser() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return null;
+    try {
+      var row = await _fetch(user.id);
+      if (row == null) {
+        final data = user.userMetadata ?? {};
+        final now = DateTime.now().toUtc().toIso8601String();
+        // An existing profile is never overwritten.
+        await _client.from('users').upsert({
+          'id': user.id,
+          'google_uid': user.id,
+          'email': user.email ?? '',
+          'display_name': data['full_name'] ?? data['name'] ?? 'Explorer',
+          'avatar_url': data['avatar_url'] ?? data['picture'],
+          'created_at': now,
+          'updated_at': now,
+        }, onConflict: 'id', ignoreDuplicates: true);
+        row = await _fetch(user.id);
+      }
+      return _remember(UserModel.fromJson(row!));
+    } catch (e) {
+      final cached = HiveService.appPrefs.get(_cacheKey) as String?;
+      if (cached != null) {
+        final known = UserModel.fromJson(jsonDecode(cached));
+        if (known.id == user.id) return known;
+      }
       rethrow;
     }
+  }
+
+  Future<Map<String, dynamic>?> _fetch(String id) =>
+      _client.from('users').select().eq('id', id).maybeSingle();
+
+  UserModel _remember(UserModel user) {
+    HiveService.appPrefs.put(_cacheKey, jsonEncode(user.toJson()));
+    return user;
+  }
+
+  Future<UserModel> _update(Map<String, dynamic> changes) async {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw const RuleException('not_signed_in');
+    final row = await _client
+        .from('users')
+        .update({
+          ...changes,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', id)
+        .select()
+        .single();
+    return _remember(UserModel.fromJson(row));
+  }
+
+  /// A null [phone] or [bio] clears it.
+  Future<UserModel> updateProfile({
+    required String displayName,
+    required String? phone,
+    required String? bio,
+  }) =>
+      _update({'display_name': displayName, 'phone': phone, 'bio': bio});
+
+  Future<UserModel> uploadAvatar(File file) async {
+    final path = '${_client.auth.currentUser!.id}/avatar.jpg';
+    final bucket = _client.storage.from('avatars');
+    await bucket.upload(path, file,
+        fileOptions:
+            const FileOptions(upsert: true, contentType: 'image/jpeg'));
+    // The path stays the same, so the version makes phones load the new photo.
+    final version = DateTime.now().millisecondsSinceEpoch;
+    return _update({'avatar_url': '${bucket.getPublicUrl(path)}?v=$version'});
   }
 }

@@ -12,16 +12,12 @@ import '../../group/bloc/group_bloc.dart';
 import '../../group/model/group_model.dart';
 import '../../room/bloc/room_bloc.dart';
 import '../../room/model/room_model.dart';
+import '../../../core/trip/trip_cubit.dart';
 import '../../profile/bloc/profile_bloc.dart';
 import '../../../core/utils/validators.dart';
-import '../../../core/widgets/shimmer_loading.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/constants/app_sizes.dart';
-import '../../../core/constants/app_radii.dart';
 import '../../../core/widgets/app_inputs.dart';
-import '../../../core/widgets/app_buttons.dart';
-import '../../../core/widgets/empty_state.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -32,9 +28,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   late AnimationController _topoController;
   late AnimationController _headerParallaxController;
-  late AnimationController _bellController;
-  int _currentIndex = 0;
-  bool _hasAlert = true;
+  late final GoRouterDelegate _routes;
+  bool _wasHome = true;
+  final int _currentIndex = 0;
   List<RoomModel> _recentRooms = [];
   String _currentQuote = '"Mountains are calling — go!"';
 
@@ -51,27 +47,28 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) throw Exception('Location disabled');
 
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) throw Exception('Permission denied');
+      // The weather is a nice extra, so it never asks for permission itself.
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        return;
       }
-      if (permission == LocationPermission.deniedForever) throw Exception('Permission permanently denied');
 
-      Position? position = await Geolocator.getLastKnownPosition();
-      if (position == null) {
-        position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.low,
-          timeLimit: const Duration(seconds: 5),
-        );
-      }
-      
+      final position = await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.low,
+              timeLimit: Duration(seconds: 5),
+            ),
+          );
+
+      if (!mounted) return;
       setState(() {
-        _altitude = '${position!.altitude.round()}m';
-        _coordinates = '${position!.latitude.toStringAsFixed(3)}, ${position!.longitude.toStringAsFixed(3)}';
+        _altitude = '${position.altitude.round()}m';
+        _coordinates = '${position.latitude.toStringAsFixed(3)}, ${position.longitude.toStringAsFixed(3)}';
       });
 
-      final url = Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=${position.latitude}&longitude=${position.longitude}&current=temperature_2m&daily=sunrise,sunset&timezone=auto');
+      final url = Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=${position.latitude.toStringAsFixed(1)}&longitude=${position.longitude.toStringAsFixed(1)}&current=temperature_2m&daily=sunrise,sunset&timezone=auto');
       final response = await http.get(url).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -98,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           newSunInfo = 'Sunrise in ${diff.inHours}h ${diff.inMinutes % 60}m';
         }
 
+        if (!mounted) return;
         setState(() {
           _temperature = '$temp°C';
           _sunInfo = newSunInfo;
@@ -118,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final response = await http.get(url).timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        if (data is List && data.isNotEmpty) {
+        if (data is List && data.isNotEmpty && mounted) {
           setState(() {
             _currentQuote = '"${data[0]['q']}" — ${data[0]['a']}';
           });
@@ -164,36 +162,42 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(seconds: 25),
     )..repeat();
-    _bellController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat(reverse: true);
-    context.read<GroupBloc>().add(const GroupsLoadRequested());
-    context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
+    _reload();
     _fetchWeatherAndLocation();
     _fetchQuote();
+    _routes = GoRouter.of(context).routerDelegate..addListener(_onRoute);
+  }
+
+  void _reload() {
+    context.read<GroupBloc>().add(const GroupsLoadRequested());
+    context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
+  }
+
+  /// Loads the lists again each time the user comes back to this screen.
+  void _onRoute() {
+    final matches = _routes.currentConfiguration;
+    final isHome =
+        matches.isNotEmpty && matches.last.matchedLocation == '/home';
+    if (isHome && !_wasHome && mounted) _reload();
+    _wasHome = isHome;
   }
 
   @override
   void dispose() {
     _topoController.dispose();
     _headerParallaxController.dispose();
-    _bellController.dispose();
+    _routes.removeListener(_onRoute);
     super.dispose();
   }
 
-  void _onBottomNavTapped(int index) async {
+  void _onBottomNavTapped(int index) {
     if (index == _currentIndex) return;
     if (index == 1) {
       context.push('/chat');
     } else if (index == 2) {
       context.push('/settings');
     } else if (index == 3) {
-      await context.push('/profile');
-      if (mounted) {
-        context.read<GroupBloc>().add(const GroupsLoadRequested());
-        context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
-      }
+      context.push('/profile');
     }
   }
 
@@ -218,37 +222,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             listener: (context, state) {
               if (state is MyRecentRoomsLoaded) {
                 setState(() => _recentRooms = state.rooms);
-              } else if (state is RoomJoined) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Joined room successfully!')),
-                );
-                context.push('/room/${state.room.id}').then((_) {
-                  if (context.mounted) {
-                    context.read<GroupBloc>().add(const GroupsLoadRequested());
-                    context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
-                  }
-                });
-              } else if (state is RoomError) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(state.message), backgroundColor: AppColors.error),
-                );
-              } else if (state is RoomInitial || state is RoomEnded) {
-                context.read<GroupBloc>().add(const GroupsLoadRequested());
               }
             },
           ),
           BlocListener<GroupBloc, GroupState>(
             listener: (context, state) {
-              if (state is GroupJoined) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Joined group successfully!')),
-                );
+              if (state is GroupLeft) {
                 context.read<GroupBloc>().add(const GroupsLoadRequested());
-                context.push('/group/${state.group.id}');
-              } else if (state is GroupError) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(state.message), backgroundColor: AppColors.error),
-                );
               } else if (state is GroupDeleted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Group deleted successfully!')),
@@ -445,54 +425,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         
                         return Row(
                           children: [
-                            // Notification bell
-                            AnimatedBuilder(
-                              animation: _bellController,
-                              builder: (_, __) => Transform.rotate(
-                                angle: _hasAlert
-                                    ? (math.sin(_bellController.value * math.pi * 2)) * 0.3
-                                    : 0,
-                                child: GestureDetector(
-                                  onTap: () => setState(() => _hasAlert = false),
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Icon(
-                                        Icons.notifications_rounded,
-                                        color: _hasAlert
-                                            ? Colors.white
-                                            : Colors.white.withOpacity(0.6),
-                                        size: 26,
-                                      ),
-                                      if (_hasAlert)
-                                        Positioned(
-                                          top: -2, right: -2,
-                                          child: Container(
-                                            width: 9, height: 9,
-                                            decoration: BoxDecoration(
-                                              color: Colors.redAccent,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(color: const Color(0xFFFF7A45), width: 1.5),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: Colors.red.withOpacity(0.5),
-                                                  blurRadius: 4,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
                             // Avatar
                             GestureDetector(
                               onTap: () async {
-                                await context.push('/profile');
-                                if (context.mounted) context.read<GroupBloc>().add(const GroupsLoadRequested());
+                                context.push('/profile');
                               },
                               child: Container(
                                 width: 46, height: 46,
@@ -655,31 +591,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   // ── LIVE BANNER ──
   Widget _buildLiveBanner(BuildContext context) {
-    return BlocBuilder<RoomBloc, RoomState>(
-      buildWhen: (previous, current) => ModalRoute.of(context)?.isCurrent == true,
+    return BlocBuilder<TripCubit, TripState>(
       builder: (context, state) {
-        RoomModel? activeRoom;
-
-        // Check if there is an active room in the current state
-        if (state is RoomLoaded && state.room.status == 'active') {
-          activeRoom = state.room;
-        } else if (state is RoomCreated && state.room.status == 'active') {
-          activeRoom = state.room;
-        } else if (state is RoomJoined && state.room.status == 'active') {
-          activeRoom = state.room;
-        } else if (state is GroupRoomsLoaded) {
-          try {
-            activeRoom = state.rooms.firstWhere((r) => r.status == 'active');
-          } catch (_) {}
-        }
-
-        // Show live banner only if an active room exists
-        if (activeRoom == null) return const SizedBox.shrink();
+        final trip = state.trip;
+        final live =
+            _recentRooms.where((r) => r.status == RoomStatus.active).firstOrNull;
+        final roomId = trip?.roomId ?? live?.id;
+        if (roomId == null) return const SizedBox.shrink();
 
         return Center(
           child: GestureDetector(
             onTap: () {
-              context.push('/room/${activeRoom!.id}/map', extra: activeRoom);
+              context.push('/room/$roomId/map');
             },
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 20),
@@ -702,7 +625,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   ),
                   const SizedBox(width: 10),
                   Flexible(
-                    child: Text('LIVE: ACTIVE TREK',
+                    child: Text(
+                      trip == null
+                          ? 'LIVE: ${live!.name}'
+                          : 'SHARING LOCATION: ${trip.roomName}',
                       style: AppTextStyles.labelLarge.copyWith(color: Colors.white, letterSpacing: 1.2),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -762,7 +688,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       if (index == 4 && state.groups.length > 5) {
                         return _GroupMemberAvatar(
                           label: '+${state.groups.length - 4} More',
-                          onTap: () {},
+                          onTap: () => _showManageGroupsSheet(context, state.groups),
                         );
                       }
                       final group = state.groups[index];
@@ -1159,11 +1085,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               final uid = Supabase.instance.client.auth.currentUser?.id;
               if (uid != null) {
                 context.read<GroupBloc>().add(GroupMemberRemoveRequested(groupId: group.id, userId: uid));
-                Future.delayed(const Duration(milliseconds: 500), () {
-                  if (context.mounted) {
-                    context.read<GroupBloc>().add(const GroupsLoadRequested());
-                  }
-                });
               }
             },
             child: const Text('Leave', style: TextStyle(color: Colors.orange)),
@@ -1390,40 +1311,6 @@ class _JoinOptionBox extends StatelessWidget {
 }
 
 // ── TOPOGRAPHIC CONTOUR PAINTER ──
-class _TopoPainter extends CustomPainter {
-  final double animationValue;
-  _TopoPainter({required this.animationValue});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withOpacity(0.08)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8;
-
-    // Draw subtle moving curved contour lines
-    for (int i = 0; i < 4; i++) {
-      final path = Path();
-      // Shift start Y based on animation and index
-      final yOffset = size.height * 0.15 + (i * 22.0);
-      
-      path.moveTo(-20, yOffset);
-      path.quadraticBezierTo(
-        size.width * 0.25, yOffset - 15 + (i * 5) + (animationValue * 10),
-        size.width * 0.5 + (animationValue * 20), yOffset + 8 - (animationValue * 12),
-      );
-      path.quadraticBezierTo(
-        size.width * 0.75, yOffset + 25 - (i * 3) + (animationValue * 8),
-        size.width + 20, yOffset - 8 + (i * 6),
-      );
-      canvas.drawPath(path, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _TopoPainter oldDelegate) => 
-      oldDelegate.animationValue != animationValue;
-}
 
 
 

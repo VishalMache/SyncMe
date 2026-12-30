@@ -1,48 +1,46 @@
-# Terms of Service for SyncUp
+# SyncMe Terms of Service
 
-**Last Updated: April 3, 2026**
+Last updated: December 30, 2026
 
-By using SyncUp ("the App"), you agree to the following terms and conditions. If you do not agree to these terms, please do not use the App.
+By using SyncMe you agree to these terms. If you do not agree, please do not use the app.
 
-## 1. Description of Service
+## 1. What SyncMe does
 
-SyncUp is a live location-sharing and trek-tracking application created by SyncUp Development. It allows users to create rooms, invite friends, and share their real-time location during group activities.
+SyncMe lets you create groups and rooms and share your live location, messages, and map pins with their members during a trip.
 
-## 2. User Responsibility
+## 2. Your responsibility
 
-*   **Accuracy of Information**: You agree to provide accurate information when creating your profile.
-*   **Privacy of Others**: You are responsible for ensuring that all members you invite to a room are aware that their location will be shared within that room.
-*   **Lawful Use**: You agree not to use the App for any unlawful purpose, including stalking, harassment, or unauthorized surveillance.
-*   **Device Safety**: SyncUp is designed for recreational use. **Do not use the App while driving or operating heavy machinery.**
+- Share invite codes only with people you trust. Everyone in a room can see the location of members who share it.
+- Do not use SyncMe to track, harass, or watch anyone without their knowledge and consent.
+- Do not use the app while driving.
+- Do not send unlawful or abusive content.
 
-## 3. Account Deletion
+We can block accounts that break these rules.
 
-You may terminate your account at any time through the in-app settings. Upon termination, your account and all associated data will be queued for deletion as per our Privacy Policy.
+## 3. SyncMe is not an emergency service
 
-## 4. Limitation of Liability
+**Do not rely only on SyncMe in an emergency. Call the local emergency number.**
 
-**SyncUp is provided "as is" without warranty of any kind.** While we strive for accuracy and reliability, we do not guarantee that the App will always provide accurate location data or that service will be uninterrupted.
+An SOS alert needs a working phone, battery, GPS, and an internet connection on your phone and on the phones of your group. It can arrive late or not at all. SyncMe does not contact emergency services.
 
-**Safety Disclaimer**: SyncUp is NOT a life-saving device. Do not rely solely on SyncUp for emergency situations. SOS features depend on active internet connectivity and the availability of third-party services like Supabase and Firebase.
+Positions can be inaccurate or out of date.
 
-## 5. Intellectual Property
+## 4. Deleting your account
 
-All content, features, and functionality of the App (including logos, UI design, and source code) are the exclusive property of SyncUp and its creators.
+You can delete your account at any time in Settings. The Privacy Policy explains what happens to your data.
 
-## 6. Changes to Terms
+## 5. Liability
 
-We reserve the right to modify these Terms of Service at any time. Your continued use of the App after any such changes constitutes your acceptance of the new Terms.
+SyncMe is provided as is, without a guarantee that it is always available or free of errors. To the extent the law allows, we are not liable for damage caused by using the app or by not being able to use it.
 
-## 7. Governing Law
+## 6. Ownership
 
-These Terms shall be governed by and construed in accordance with the laws of your jurisdiction.
+The app, its design, and its logos belong to its creators. The content you create stays yours.
 
-## 8. Contact Us
+## 7. Changes and law
 
-For any questions regarding these Terms, please contact:
+We show changes to these terms in the app. The laws of your country of residence apply.
 
-**Email**: [v.mache@gmail.com]
+## 8. Contact
 
----
-
-*Thank you for using SyncUp to stay connected on your adventures!*
+Email: v.mache@gmail.com

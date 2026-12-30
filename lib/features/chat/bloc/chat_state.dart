@@ -7,31 +7,36 @@ abstract class ChatState extends Equatable {
   List<Object?> get props => [];
 }
 
-class ChatInitial extends ChatState {}
+class ChatInitial extends ChatState {
+  const ChatInitial();
+}
 
 class ChatActive extends ChatState {
   final String roomId;
+
+  /// Oldest first.
   final List<ChatMessageModel> messages;
-  final bool isConnected;
 
-  const ChatActive({
-    required this.roomId,
-    required this.messages,
-    this.isConnected = true,
-  });
+  const ChatActive({required this.roomId, required this.messages});
 
-  ChatActive copyWith({
-    String? roomId,
-    List<ChatMessageModel>? messages,
-    bool? isConnected,
-  }) {
+  /// Adds or replaces messages by id and keeps them in time order.
+  ChatActive merge(Iterable<ChatMessageModel> changed) {
+    final byId = {for (final m in messages) m.id: m};
+    for (final m in changed) {
+      // A confirmed message never goes back to waiting.
+      if (byId[m.id]?.status == MessageStatus.sent &&
+          m.status != MessageStatus.sent) {
+        continue;
+      }
+      byId[m.id] = m;
+    }
     return ChatActive(
-      roomId: roomId ?? this.roomId,
-      messages: messages ?? this.messages,
-      isConnected: isConnected ?? this.isConnected,
+      roomId: roomId,
+      messages: byId.values.toList()
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp)),
     );
   }
 
   @override
-  List<Object?> get props => [roomId, messages, isConnected];
+  List<Object?> get props => [roomId, messages];
 }

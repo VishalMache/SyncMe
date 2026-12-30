@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../core/utils/api_errors.dart';
 import '../model/group_model.dart';
 import '../model/member_model.dart';
 import '../repository/group_repository.dart';
@@ -143,6 +144,14 @@ class GroupJoined extends GroupState {
   List<Object?> get props => [group];
 }
 
+/// The user left the group.
+class GroupLeft extends GroupState {
+  final String groupId;
+  const GroupLeft(this.groupId);
+  @override
+  List<Object?> get props => [groupId];
+}
+
 class GroupDeleted extends GroupState {
   final String groupId;
   const GroupDeleted(this.groupId);
@@ -153,14 +162,9 @@ class GroupDeleted extends GroupState {
 class GroupInviteReady extends GroupState {
   final String groupId;
   final String inviteCode;
-  final String inviteLink;
-  const GroupInviteReady({
-    required this.groupId,
-    required this.inviteCode,
-    required this.inviteLink,
-  });
+  const GroupInviteReady({required this.groupId, required this.inviteCode});
   @override
-  List<Object?> get props => [groupId, inviteCode, inviteLink];
+  List<Object?> get props => [groupId, inviteCode];
 }
 
 class GroupError extends GroupState {
@@ -202,7 +206,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
       emit(GroupsLoaded(groups));
     } catch (e) {
       debugPrint('❌ GROUP: load groups failed → $e');
-      emit(GroupError(e.toString()));
+      emit(GroupError(errorText(e)));
     }
   }
 
@@ -218,7 +222,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
       emit(GroupLoaded(group: group, members: members));
     } catch (e) {
       debugPrint('❌ GROUP: load group failed → $e');
-      emit(GroupError(e.toString()));
+      emit(GroupError(errorText(e)));
     }
   }
 
@@ -235,17 +239,22 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
 
       // Upload avatar if provided
       if (event.avatarFile != null) {
-        await _groupRepository.uploadGroupAvatar(
-          groupId: group.id,
-          file: event.avatarFile!,
-        );
+        try {
+          await _groupRepository.uploadGroupAvatar(
+            groupId: group.id,
+            file: event.avatarFile!,
+          );
+        } catch (e) {
+          // The group exists. A retry of the form would create a second one.
+          debugPrint('Group photo was not uploaded: $e');
+        }
       }
 
       debugPrint('✅ GROUP: created → ${group.name}');
       emit(GroupCreated(group));
     } catch (e) {
       debugPrint('❌ GROUP: create failed → $e');
-      emit(GroupError(e.toString()));
+      emit(GroupError(errorText(e)));
     }
   }
 
@@ -263,7 +272,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
           await _groupRepository.getGroupMembers(event.groupId);
       emit(GroupLoaded(group: updated, members: members));
     } catch (e) {
-      emit(GroupError(e.toString()));
+      emit(GroupError(errorText(e)));
     }
   }
 
@@ -279,7 +288,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
         emit(GroupLoaded(group: current.group, members: members));
       }
     } catch (e) {
-      emit(GroupError(e.toString()));
+      emit(GroupError(errorText(e)));
     }
   }
 
@@ -292,47 +301,35 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
         groupId: event.groupId,
         userId: event.userId,
       );
-      // Reload members after removal
-      add(GroupMembersLoadRequested(event.groupId));
+      if (event.userId == _groupRepository.currentUserId) {
+        emit(GroupLeft(event.groupId));
+      } else {
+        add(GroupMembersLoadRequested(event.groupId));
+      }
     } catch (e) {
-      emit(GroupError(e.toString()));
+      emit(GroupError(errorText(e)));
     }
   }
 
   Future<void> _onGroupInviteRequested(
-    GroupInviteRequested event,
-    Emitter<GroupState> emit,
-  ) async {
-    emit(const GroupLoading());
-    try {
-      final invite =
-          await _groupRepository.generateInvite(event.groupId);
-      emit(GroupInviteReady(
-        groupId: event.groupId,
-        inviteCode: invite['invite_code']!,
-        inviteLink: invite['invite_link']!,
-      ));
-    } catch (e) {
-      debugPrint('❌ GROUP: invite generation failed → $e');
-      emit(GroupError(e.toString()));
-    }
-  }
+          GroupInviteRequested event, Emitter<GroupState> emit) =>
+      _showInvite(event.groupId, false, emit);
 
   Future<void> _onGroupInviteRotateRequested(
-    GroupInviteRotateRequested event,
-    Emitter<GroupState> emit,
-  ) async {
+          GroupInviteRotateRequested event, Emitter<GroupState> emit) =>
+      _showInvite(event.groupId, true, emit);
+
+  Future<void> _showInvite(
+      String groupId, bool renew, Emitter<GroupState> emit) async {
+    final before = state;
     emit(const GroupLoading());
     try {
-      final invite = await _groupRepository.rotateInviteCode(event.groupId);
-      emit(GroupInviteReady(
-        groupId: event.groupId,
-        inviteCode: invite['invite_code']!.toString(),
-        inviteLink: invite['invite_link']!.toString(),
-      ));
+      final code = await _groupRepository.getInvite(groupId, renew: renew);
+      emit(GroupInviteReady(groupId: groupId, inviteCode: code));
     } catch (e) {
-      debugPrint('❌ GROUP: invite rotation failed → $e');
-      emit(GroupError(e.toString()));
+      debugPrint('Invite did not load: $e');
+      emit(GroupError(errorText(e)));
+      if (before is GroupInviteReady) emit(before);
     }
   }
 
@@ -347,7 +344,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
       emit(GroupJoined(group));
     } catch (e) {
       debugPrint('❌ GROUP: join failed → $e');
-      emit(GroupError(e.toString()));
+      emit(GroupError(errorText(e)));
     }
   }
 
@@ -361,7 +358,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
       emit(GroupDeleted(event.groupId));
     } catch (e) {
       debugPrint('❌ GROUP: delete failed → $e');
-      emit(GroupError(e.toString()));
+      emit(GroupError(errorText(e)));
     }
   }
 }

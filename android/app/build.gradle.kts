@@ -5,6 +5,7 @@ plugins {
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 // Load local.properties (contains MAPS_API_KEY — gitignored)
@@ -12,6 +13,13 @@ val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localPropertiesFile.reader(Charsets.UTF_8).use { localProperties.load(it) }
+}
+
+// Load key.properties (release signing, gitignored). See README.md.
+val keyProperties = Properties()
+val keyPropertiesFile = rootProject.file("key.properties")
+if (keyPropertiesFile.exists()) {
+    keyPropertiesFile.reader(Charsets.UTF_8).use { keyProperties.load(it) }
 }
 
 android {
@@ -43,21 +51,19 @@ android {
 
     signingConfigs {
         create("release") {
-            val keystoreFile = file("syncup-release.keystore")
-            if (keystoreFile.exists()) {
-                keyAlias = "syncup"
-                keyPassword = "syncup123"
-                storeFile = keystoreFile
-                storePassword = "syncup123"
+            if (keyPropertiesFile.exists()) {
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+                storeFile = rootProject.file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
             }
         }
     }
 
     buildTypes {
         release {
-            // Note: Replace with getByName("release") for better compatibility if needed,
-            // but this direct syntax works in simple cases.
-            signingConfig = signingConfigs.getByName("release")
+            // Without key.properties the build is unsigned and Play rejects it.
+            signingConfig = if (keyPropertiesFile.exists()) signingConfigs.getByName("release") else null
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

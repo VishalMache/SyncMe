@@ -65,7 +65,6 @@ class _InviteScreenState extends State<InviteScreen> {
 
           return _InviteBody(
             inviteCode: state.inviteCode,
-            inviteLink: state.inviteLink,
             onRotate: () => context
                 .read<GroupBloc>()
                 .add(GroupInviteRotateRequested(widget.groupId)),
@@ -78,21 +77,19 @@ class _InviteScreenState extends State<InviteScreen> {
 
 class _InviteBody extends StatelessWidget {
   final String inviteCode;
-  final String inviteLink;
   final VoidCallback onRotate;
 
   const _InviteBody({
     required this.inviteCode,
-    required this.inviteLink,
     required this.onRotate,
   });
 
-  String get _appLink => 'https://syncup.app/join/group/$inviteCode';
+  String get _appLink => 'com.syncup.app://join/group/$inviteCode';
 
   void _share() {
     Share.share(
-      'Join my SyncUp group!\n\nCode: $inviteCode\nLink: $_appLink',
-      subject: 'SyncUp Group Invite',
+      'Join my SyncMe group!\n\nCode: $inviteCode\nLink: $_appLink',
+      subject: 'SyncMe group invite',
     );
   }
 

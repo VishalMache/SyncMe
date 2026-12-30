@@ -1,34 +1,28 @@
-import 'package:equatable/equatable.dart';
-
-abstract class SosEvent extends Equatable {
+sealed class SosEvent {
   const SosEvent();
-  @override
-  List<Object?> get props => [];
 }
 
 class SosTriggerRequested extends SosEvent {
   final String roomId;
-  final double latitude;
-  final double longitude;
-  
+  final String userId;
+
+  /// Null when the position is not known. The server then uses the last one.
+  final double? latitude;
+  final double? longitude;
+
   const SosTriggerRequested({
     required this.roomId,
-    required this.latitude,
-    required this.longitude,
+    required this.userId,
+    this.latitude,
+    this.longitude,
   });
-  
-  @override
-  List<Object?> get props => [roomId, latitude, longitude];
 }
 
 class SosCancelRequested extends SosEvent {
-  final String roomId;
-  final String sosEventId;
-  const SosCancelRequested({
-    required this.roomId,
-    required this.sosEventId,
-  });
-  
-  @override
-  List<Object?> get props => [roomId, sosEventId];
+  const SosCancelRequested();
+}
+
+/// Read the saved SOS again, for example after a restart.
+class SosChecked extends SosEvent {
+  const SosChecked();
 }

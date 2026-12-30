@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../services/network_quality_service.dart';
+import '../services/connectivity_service.dart';
 import '../services/nearby_service.dart';
 
 class NetworkStatusBanner extends StatelessWidget {
@@ -8,7 +8,7 @@ class NetworkStatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final qualityService = context.read<NetworkQualityService>();
+    final qualityService = context.read<ConnectivityService>();
     final nearbyService = context.read<NearbyService>();
 
     return StreamBuilder<NetworkQuality>(
@@ -22,9 +22,8 @@ class NetworkStatusBanner extends StatelessWidget {
         IconData icon;
 
         switch (quality) {
-          case NetworkQuality.excellent:
           case NetworkQuality.good:
-            return const SizedBox.shrink(); // Hide if good/excellent
+            return const SizedBox.shrink(); // Hide if good
           case NetworkQuality.poor:
             bgColor = Colors.orange;
             text = 'POOR SIGNAL — Syncing may be slow';
@@ -70,11 +69,11 @@ class NetworkStatusBanner extends StatelessWidget {
             
             if (peers > 0) {
               bgColor = Colors.blue;
-              text = 'OFFLINE — $peers peer${peers > 1 ? 's' : ''} connected via Mesh';
+              text = 'OFFLINE — $peers peer${peers > 1 ? 's' : ''} nearby';
               icon = Icons.bluetooth_connected;
             } else {
               bgColor = Colors.red;
-              text = 'OFFLINE — Searching for peers...';
+              text = 'OFFLINE — Your route is saved on this phone';
               icon = Icons.bluetooth_searching;
             }
 

@@ -45,7 +45,7 @@ class MemberDetailSheet extends StatelessWidget {
 
   String? get _avatarUrl => member?.avatarUrl ?? payload['avatar_url']?.toString();
 
-  int get _batteryPct => payload['battery_pct'] as int? ?? 100;
+  int? get _batteryPct => (payload['battery_pct'] as num?)?.toInt();
 
   bool get _isPaused => payload['is_paused'] as bool? ?? false;
 
@@ -92,8 +92,9 @@ class MemberDetailSheet extends StatelessWidget {
   }
 
   Color _batteryColor() {
-    if (_batteryPct <= 20) return const Color(0xFFC0392B);
-    if (_batteryPct <= 50) return const Color(0xFFF39C12);
+    final level = _batteryPct ?? 100;
+    if (level <= 20) return const Color(0xFFC0392B);
+    if (level <= 50) return const Color(0xFFF39C12);
     return const Color(0xFF27AE60);
   }
 
@@ -198,7 +199,7 @@ class MemberDetailSheet extends StatelessWidget {
                     _Stat(
                       icon: Icons.battery_std_rounded,
                       iconColor: _batteryColor(),
-                      label: '$_batteryPct%',
+                      label: _batteryPct == null ? '—' : '$_batteryPct%',
                       sublabel: 'Battery',
                     ),
                   ],

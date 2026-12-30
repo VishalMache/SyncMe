@@ -1,83 +1,107 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/services/location_service.dart';
+import 'package:uuid/uuid.dart';
+import '../../../core/trip/trip_engine.dart';
+import '../../../core/trip/trip_models.dart';
+import '../../../core/trip/trip_store.dart';
+import '../../../core/utils/api_errors.dart';
 import 'sos_event.dart';
 import 'sos_state.dart';
 
 export 'sos_event.dart';
 export 'sos_state.dart';
 
+/// Raises and cancels an SOS. The request is saved first and then sent until
+/// the server confirms it, by this bloc and by the background tracker.
 class SosBloc extends Bloc<SosEvent, SosState> {
-  final LocationService _locationService;
-  final SupabaseClient _client = Supabase.instance.client;
+  final TripStore _store;
+  final SosSender _sender;
 
-  SosBloc({required LocationService locationService})
-      : _locationService = locationService,
-        super(const SosIdle()) {
-    on<SosTriggerRequested>(_onTriggerRequested);
-    on<SosCancelRequested>(_onCancelRequested);
+  /// Tells the tracker to report immediately.
+  final void Function() _wakeTracker;
+  Timer? _timer;
+  bool _sending = false;
+
+  SosBloc({
+    required TripStore store,
+    required SosSender sender,
+    required void Function() wakeTracker,
+  })  : _store = store,
+        _sender = sender,
+        _wakeTracker = wakeTracker,
+        super(const SosState()) {
+    on<SosTriggerRequested>((e, emit) async {
+      if (state.isRaised) return;
+      await _store.saveSos(SosRequest(
+        id: const Uuid().v4(),
+        roomId: e.roomId,
+        userId: e.userId,
+        latitude: e.latitude,
+        longitude: e.longitude,
+      ));
+      _wakeTracker();
+      await _check(emit);
+    });
+    on<SosCancelRequested>((e, emit) async {
+      final request = await _store.sos();
+      if (request == null) return;
+      await _store.saveSos(request.cancel());
+      _wakeTracker();
+      await _check(emit);
+    });
+    on<SosChecked>((e, emit) => _check(emit));
   }
 
-  Future<void> _onTriggerRequested(
-    SosTriggerRequested event,
-    Emitter<SosState> emit,
-  ) async {
-    emit(const SosTriggering());
-    
-    // 1. Instantly start broadcasting SOS via LocationService (is_sos = true)
-    _locationService.startSos();
-    
-    // 2. Invoke the Edge Function 'trigger-sos' to alert offline users via FCM
+  Future<void> _check(Emitter<SosState> emit) async {
+    await _show(emit);
+    if (state.phase == SosPhase.idle || _sending) return;
+    _timer ??= Timer.periodic(
+        const Duration(seconds: 5), (_) => add(const SosChecked()));
+    _sending = true;
     try {
-      final response = await _client.functions.invoke(
-        'trigger-sos',
-        body: {
-          'room_id': event.roomId,
-          'latitude': event.latitude,
-          'longitude': event.longitude,
-        },
-      );
-      
-      final data = response.data;
-      final String sosEventId = (data as Map)['sos_event_id'] as String;
-
-      debugPrint('🚨 SOS BLOC: triggered cloud function successfully');
-      emit(SosActive(DateTime.now(), sosEventId));
+      await _sender.flush();
+      await _show(emit);
     } catch (e) {
-      debugPrint('❌ SOS BLOC: failed to trigger function → $e');
-      emit(SosError('Failed to trigger SOS notification: $e'));
-      // Fallback: stay active on the map via realtime broadcast
-      emit(SosActive(DateTime.now(), 'local-only')); 
+      debugPrint('SOS not delivered yet: $e');
+      await _show(emit, failing: true);
+    } finally {
+      _sending = false;
     }
   }
 
-  Future<void> _onCancelRequested(
-    SosCancelRequested event,
-    Emitter<SosState> emit,
-  ) async {
-    emit(const SosCancelling());
-    
-    // 1. Stop broadcasting SOS realtime
-    _locationService.stopSos();
-    
-    // 2. Invoke edge function to send all-clear
-    try {
-      if (event.sosEventId != 'local-only') {
-        await _client.functions.invoke(
-          'cancel-sos',
-          body: {
-            'sos_event_id': event.sosEventId,
-          },
-        );
-      }
-      debugPrint('ℹ️ SOS BLOC: cancelled cloud function successfully');
-      emit(const SosIdle());
-    } catch (e) {
-      debugPrint('❌ SOS BLOC: failed to cancel function → $e');
-      emit(SosError('Failed to cancel SOS notification: $e'));
-      // Fallback: idle state since realtime is already stopped
-      emit(const SosIdle());
+  Future<void> _show(Emitter<SosState> emit, {bool? failing}) async {
+    final request = await _store.sos();
+    final receipt = await _store.receipt();
+    final answered =
+        request != null && receipt != null && receipt.answers(request);
+    if (request == null ||
+        (answered && (request.cancelled || receipt.error != null))) {
+      _timer?.cancel();
+      _timer = null;
+      if (request != null) await _store.clearSos();
+      emit(SosState(
+        error: receipt?.error == null || request == null || request.cancelled
+            ? null
+            : errorText(RuleException(receipt!.error!)),
+      ));
+      return;
     }
+    emit(SosState(
+      phase: request.cancelled
+          ? SosPhase.cancelling
+          : answered
+              ? SosPhase.active
+              : SosPhase.sending,
+      roomId: request.roomId,
+      notified: answered ? receipt.notified : 0,
+      failing: !answered && (failing ?? state.failing),
+    ));
+  }
+
+  @override
+  Future<void> close() {
+    _timer?.cancel();
+    return super.close();
   }
 }
