@@ -9,7 +9,7 @@ import '../../../core/widgets/shimmer_loading.dart' show ErrorStateWidget;
 import '../../room/model/room_model.dart';
 import '../../room/repository/room_repository.dart';
 
-/// Chats of the rooms the user is in.
+/// Chats of the trips the user is in.
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
 
@@ -51,29 +51,63 @@ class _ChatListScreenState extends State<ChatListScreen> {
             return const EmptyState(
               icon: Icons.chat_bubble_outline_rounded,
               title: 'No chats yet',
-              subtitle: 'Every room has a chat. Join or create a room first.',
+              subtitle: 'Every trip has a chat. Join or start a trip first.',
             );
           }
-          return ListView(
-            children: [
-              for (final room in rooms)
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: AppColors.primary,
-                    child: Icon(Icons.chat_bubble_rounded,
-                        color: Colors.white, size: 18),
-                  ),
-                  title: Text(room.name, style: AppTextStyles.bodyLarge),
-                  subtitle: Text(room.status == RoomStatus.active
-                      ? 'Live now'
-                      : room.status == RoomStatus.ended
-                          ? 'Trip ended'
-                          : 'Not started yet'),
-                  onTap: () => context.push('/room/${room.id}/chat'),
-                ),
-            ],
+          return ListView.separated(
+            padding: const EdgeInsets.all(24),
+            itemCount: rooms.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, i) => _ChatCard(room: rooms[i]),
           );
         },
+      ),
+    );
+  }
+}
+
+class _ChatCard extends StatelessWidget {
+  final RoomModel room;
+  const _ChatCard({required this.room});
+
+  @override
+  Widget build(BuildContext context) {
+    final live = room.status == RoomStatus.active;
+    return Material(
+      color: Colors.white,
+      elevation: 2,
+      shadowColor: Colors.black12,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        leading: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: live ? const Color(0xFF2C8C7C) : const Color(0xFF5A6A85),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.chat_bubble_rounded,
+              color: Colors.white, size: 22),
+        ),
+        title: Text(room.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style:
+                AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.bold)),
+        subtitle: Text(
+          live
+              ? 'Live now'
+              : room.status == RoomStatus.ended
+                  ? 'Trip ended'
+                  : 'Not started yet',
+          style: AppTextStyles.bodySmall.copyWith(
+              color: live ? AppColors.success : AppColors.onSurfaceMuted),
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded,
+            color: AppColors.onSurfaceMuted),
+        onTap: () => context.push('/room/${room.id}/chat'),
       ),
     );
   }

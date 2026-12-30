@@ -34,10 +34,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   List<RoomModel> _recentRooms = [];
   String _currentQuote = '"Mountains are calling — go!"';
 
-  String _altitude = '-- m';
-  String _coordinates = '--, --';
-  String _temperature = '--°C';
-  String _sunInfo = 'Sunset in --h --m';
+  // Empty until known.
+  String? _altitude;
+  String? _coordinates;
+  String? _temperature;
+  String? _sunInfo;
   bool _isLoadingWeather = false;
 
   Future<void> _fetchWeatherAndLocation() async {
@@ -108,6 +109,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         setState(() => _isLoadingWeather = false);
       }
     }
+  }
+
+  /// Asks for the location only after the user taps the button.
+  Future<void> _turnOnLocation() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        await Geolocator.openLocationSettings();
+        return;
+      }
+      final permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.deniedForever) {
+        await Geolocator.openAppSettings();
+        return;
+      }
+    } catch (e) {
+      debugPrint('Location could not be turned on: $e');
+    }
+    if (mounted) await _fetchWeatherAndLocation();
   }
 
   Future<void> _fetchQuote() async {
@@ -383,7 +402,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     Expanded(
                       child: BlocBuilder<ProfileBloc, ProfileState>(
                         builder: (context, state) {
-                          String name = 'Trekker';
+                          String name = 'there';
                           if (state is ProfileLoaded) name = state.user.displayName.split(' ').first;
                           if (state is ProfileUpdating) name = state.user.displayName.split(' ').first;
                           return Column(
@@ -464,21 +483,33 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 const SizedBox(height: 24),
                 
                 // Weather / Location Info Chips
-                Row(
-                  children: [
-                    _buildHeroInfoChip(Icons.my_location_rounded, _coordinates),
-                    const SizedBox(width: 8),
-                    _buildHeroInfoChip(Icons.terrain_rounded, _altitude),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    _buildHeroInfoChip(Icons.wb_sunny_rounded, _temperature),
-                    const SizedBox(width: 8),
-                    _buildHeroInfoChip(Icons.wb_twilight_rounded, _sunInfo),
-                  ],
-                ),
+                if (_coordinates == null)
+                  TextButton.icon(
+                    onPressed: _isLoadingWeather ? null : _turnOnLocation,
+                    style: TextButton.styleFrom(
+                      backgroundColor: Colors.black.withOpacity(0.15),
+                      foregroundColor: Colors.white,
+                      disabledForegroundColor: Colors.white70,
+                    ),
+                    icon: const Icon(Icons.my_location_rounded, size: 18),
+                    label: Text(_isLoadingWeather
+                        ? 'Finding your location...'
+                        : 'Turn on location for weather'),
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (icon, text) in [
+                        (Icons.my_location_rounded, _coordinates),
+                        (Icons.terrain_rounded, _altitude),
+                        (Icons.wb_sunny_rounded, _temperature),
+                        (Icons.wb_twilight_rounded, _sunInfo),
+                      ])
+                        if (text != null) _buildHeroInfoChip(icon, text),
+                    ],
+                  ),
                 
                 const SizedBox(height: 16),
                 
@@ -693,7 +724,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       }
                       final group = state.groups[index];
                       return _GroupMemberAvatar(
-                        label: group.name.length > 6 ? group.name.substring(0, 6) : group.name,
+                        label: group.name,
                         avatarUrl: group.avatarUrl,
                         onTap: () async {
                           await context.push('/group/${group.id}');
@@ -749,7 +780,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Recent Rooms', style: AppTextStyles.headlineMedium.copyWith(fontWeight: FontWeight.bold)),
+              Text('Recent Trips', style: AppTextStyles.headlineMedium.copyWith(fontWeight: FontWeight.bold)),
               Icon(Icons.history_rounded, color: AppColors.primary, size: 24),
             ],
           ),
@@ -842,8 +873,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     const SizedBox(height: 16),
                     _JoinOptionBox(
                       icon: Icons.meeting_room_rounded, 
-                      title: 'Join a Room',
-                      subtitle: 'Enter a live tracking room code', 
+                      title: 'Join a Trip',
+                      subtitle: 'Enter a trip code', 
                       color: AppColors.primary,
                       onTap: () { Navigator.pop(context); _showCodeInputDialog(context, isGroup: false); }
                     ),
@@ -887,10 +918,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   child: Icon(isGroup ? Icons.group_add_rounded : Icons.meeting_room_rounded, color: AppColors.primary, size: 32),
                 ),
                 const SizedBox(height: 20),
-                Text(isGroup ? 'Join Group' : 'Join Room', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary)),
+                Text(isGroup ? 'Join Group' : 'Join Trip', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary)),
                 const SizedBox(height: 8),
                 Text(
-                  isGroup ? 'Enter the 6-character group invite code.' : 'Enter the 6-character room tracking code.',
+                  isGroup ? 'Enter the 6-character group invite code.' : 'Enter the 6-character trip code.',
                   textAlign: TextAlign.center,
                   style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
                 ),
@@ -1004,7 +1035,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                     backgroundColor: AppColors.primary.withOpacity(0.1),
                                     backgroundImage: group.avatarUrl != null ? NetworkImage(group.avatarUrl!) : null,
                                     child: group.avatarUrl == null
-                                        ? Text(group.name.substring(0, 1).toUpperCase(), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))
+                                        ? Text(group.name.characters.first.toUpperCase(), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold))
                                         : null,
                                   ),
                                   const SizedBox(width: 16),
@@ -1119,7 +1150,7 @@ class _GroupMemberAvatar extends StatelessWidget {
                   : null,
             ),
             child: avatarUrl == null
-                ? Center(child: Text(label.substring(0, label.length > 2 ? 2 : label.length).toUpperCase(),
+                ? Center(child: Text(label.characters.take(2).toString().toUpperCase(),
                     style: AppTextStyles.labelLarge.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)))
                 : null,
           ),
@@ -1163,7 +1194,7 @@ class _RecentRoomCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
-                isActive ? Icons.radio_button_checked_rounded : Icons.meeting_room_outlined,
+                isActive ? Icons.radio_button_checked_rounded : Icons.route_rounded,
                 color: Colors.white, size: 26,
               ),
             ),
@@ -1176,7 +1207,7 @@ class _RecentRoomCard extends StatelessWidget {
                     style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.bold),
                     maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 3),
-                  Text(room.description ?? (isActive ? 'Live tracking session' : 'Trek session'),
+                  Text(room.description ?? 'Code: ${room.roomCode}',
                     style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted),
                     maxLines: 1, overflow: TextOverflow.ellipsis),
                 ],
@@ -1193,7 +1224,7 @@ class _RecentRoomCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                isActive ? 'Live' : isPending ? 'Pending' : 'Ended',
+                isActive ? 'Live' : isPending ? 'Not started' : 'Ended',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -1231,7 +1262,7 @@ class _GhostRoomCard extends StatelessWidget {
               color: Colors.grey.withOpacity(0.1),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(Icons.meeting_room_outlined, color: Colors.grey.withOpacity(0.3), size: 26),
+            child: Icon(Icons.route_rounded, color: Colors.grey.withOpacity(0.3), size: 26),
           ),
           const SizedBox(width: 14),
           Expanded(

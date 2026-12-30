@@ -40,7 +40,7 @@ Future<bool> startSharing(BuildContext context, RoomModel room) async {
       text: 'SyncMe collects your precise location and battery level to show '
           'them to the members of "${room.name}" and to record your route, '
           'even when the app is closed or not in use.\n\n'
-          'Sharing continues until you tap Stop sharing, leave the room, sign '
+          'Sharing continues until you tap Stop sharing, leave the trip, sign '
           'out, or the trip ends. A notification is visible the whole time.',
       yes: 'Agree',
       no: 'Not now',

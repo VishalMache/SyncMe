@@ -53,7 +53,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          'Manage Members',
+          'Members',
           style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary),
         ),
       ),
@@ -129,6 +129,9 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
                       hintStyle: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
                       prefixIcon: const Icon(Icons.search_rounded, color: AppColors.secondary, size: 22),
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
                       contentPadding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                   ),
@@ -259,7 +262,7 @@ class _MemberTile extends StatelessWidget {
                 child: ClipOval(
                   child: member.avatarUrl != null 
                     ? Image.network(member.avatarUrl!, fit: BoxFit.cover) 
-                    : Center(child: Text((member.displayName ?? 'U')[0].toUpperCase(), style: AppTextStyles.headlineSmall.copyWith(color: AppColors.secondary, fontWeight: FontWeight.w900, fontSize: 20))),
+                    : Center(child: Text(((member.displayName ?? '').characters.firstOrNull ?? '?').toUpperCase(), style: AppTextStyles.headlineSmall.copyWith(color: AppColors.secondary, fontWeight: FontWeight.w900, fontSize: 20))),
                 ),
               ),
               if (isGroupOwner)
@@ -283,17 +286,6 @@ class _MemberTile extends StatelessWidget {
                   (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'SyncMe User' : member.displayName!,
                   style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary),
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Container(width: 6, height: 6, decoration: BoxDecoration(color: isGroupOwner || isCurrentUser ? AppColors.success : AppColors.onSurfaceMuted.withOpacity(0.3), shape: BoxShape.circle)),
-                    const SizedBox(width: 6),
-                    Text(
-                      isGroupOwner || isCurrentUser ? 'Live Status: Active' : 'Offline',
-                      style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.bold),
-                    ),
-                  ],
                 ),
               ],
             ),

@@ -62,7 +62,7 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> with Single
         backgroundColor: Colors.white,
         title: Text('Delete History', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold)),
         content: Text(
-          'Are you sure you want to delete this room and all its history? This action cannot be undone.',
+          'Are you sure you want to delete this trip and all its history? This action cannot be undone.',
           style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
         ),
         actions: [
@@ -224,7 +224,7 @@ class _GroupDashboard extends StatelessWidget {
                   child: Row(
                     children: [
                       Text(
-                        'Active & Past Rooms',
+                        'Trips',
                         style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w800, color: AppColors.secondary),
                       ),
                       const Spacer(),
@@ -357,7 +357,7 @@ class _GroupDashboard extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _buildHeaderStat(Icons.people_rounded, '$memberCount Members'),
+                      _buildHeaderStat(Icons.people_rounded, '$memberCount ${memberCount == 1 ? 'member' : 'members'}'),
                       const SizedBox(width: 12),
                       if (group.inviteCode != null)
                         GestureDetector(
@@ -409,7 +409,7 @@ class _GroupDashboard extends StatelessWidget {
             flex: 2,
             child: _ActionCard(
               icon: Icons.add_location_alt_rounded,
-              label: 'Start Trek',
+              label: 'Start Trip',
               isPrimary: true,
               onTap: () async {
                 await context.push('/room/create?groupId=${group.id}');
@@ -466,9 +466,9 @@ class _GroupDashboard extends StatelessWidget {
           return SliverToBoxAdapter(
             child: EmptyState(
               icon: Icons.map_outlined,
-              title: 'No Rooms Yet',
-              subtitle: 'Start your first trek session to track location in real-time.',
-              actionLabel: 'Start Trek',
+              title: 'No trips yet',
+              subtitle: 'Start your first trip to see each other on a live map.',
+              actionLabel: 'Start Trip',
               onAction: () async {
                 await context.push('/room/create?groupId=${group.id}');
                 if (context.mounted) {
@@ -541,7 +541,7 @@ class _GroupDashboard extends StatelessWidget {
                     backgroundColor: Colors.white,
                     title: Text('Delete Group', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.bold, color: AppColors.error)),
                     content: Text(
-                      'Are you sure you want to delete this group? All history, members, and rooms will be lost. This cannot be undone.',
+                      'Are you sure you want to delete this group? All history, members, and trips will be lost. This cannot be undone.',
                       style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
                     ),
                     actions: [

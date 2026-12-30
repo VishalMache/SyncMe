@@ -21,19 +21,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       icon: Icons.explore_rounded,
       gradient: [Color(0xFFFF7A45), Color(0xFFFF9D73)],
       title: 'Discover & Track',
-      description: 'See every group member on a live map in real time. No more "where are you?" — everyone stays visible.',
+      description: 'See everyone who shares their location on one live map. No more "where are you?"',
     ),
     _OnboardingSlide(
       icon: Icons.groups_rounded,
       gradient: [Color(0xFF2C3E50), Color(0xFF4CA1AF)],
       title: 'Community Synced',
-      description: 'Group chat, shared pins, and instant coordination. Your trekking community, unified in one active session.',
+      description: 'Group chat, shared pins, and instant coordination. Everything your group needs, in one trip.',
     ),
     _OnboardingSlide(
       icon: Icons.sos_rounded,
       gradient: [Color(0xFFD84315), Color(0xFFFF8A65)],
       title: 'One-Tap SOS',
-      description: 'In an emergency, tap SOS to instantly alert every group member with your exact coordinates.',
+      description: 'Tap SOS to alert everyone on your trip and show them where you are. It does not call emergency services.',
     ),
   ];
 
@@ -224,7 +224,7 @@ class _SlideWidget extends StatelessWidget {
       children: [
         // ── Top massive graphic card ──
         Container(
-          height: height * 0.55,
+          height: height * 0.45,
           width: double.infinity,
           decoration: BoxDecoration(
             borderRadius: const BorderRadius.only(
@@ -300,12 +300,13 @@ class _SlideWidget extends StatelessWidget {
 
         // ── Bottom Text Area ──
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+          child: Container(
+            // Leaves room for the dots and buttons. Scrolls with large text.
+            padding: const EdgeInsets.fromLTRB(40, 20, 40, 170),
+            alignment: Alignment.center,
+            child: SingleChildScrollView(
+              child: Column(
               children: [
-                const SizedBox(height: 20),
                 Text(
                   slide.title,
                   textAlign: TextAlign.center,
@@ -329,8 +330,8 @@ class _SlideWidget extends StatelessWidget {
                     height: 1.6,
                   ),
                 ),
-                const SizedBox(height: 80), // Space for bottom navigation
               ],
+              ),
             ),
           ),
         ),

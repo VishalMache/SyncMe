@@ -39,6 +39,7 @@ import 'package:syncmeup/features/room/repository/route_repository.dart';
 import 'package:syncmeup/features/room/screens/room_history_screen.dart';
 import 'package:syncmeup/features/room/screens/room_lobby_screen.dart';
 import 'package:syncmeup/features/room/screens/room_map_screen.dart';
+import 'package:syncmeup/features/room/widgets/sos_confirmation_sheet.dart';
 import 'package:syncmeup/features/settings/screens/settings_screen.dart';
 import 'package:syncmeup/features/sos/bloc/sos_bloc.dart';
 
@@ -55,7 +56,7 @@ class FakeMaps extends GoogleMapsFlutterPlatform {
     MapConfiguration mapConfiguration = const MapConfiguration(),
     MapObjects mapObjects = const MapObjects(),
   }) =>
-      const Text('map');
+      const SizedBox.expand(child: Text('map'));
 }
 
 class QuietChannels extends RoomChannelService {
@@ -242,7 +243,7 @@ void main() {
   testWidgets('map with somebody who needs help', (tester) =>
       show(tester, const RoomMapScreen(roomId: 'room'), then: () async {
         expect(find.text('map'), findsOneWidget);
-        expect(find.textContaining('needs help'), findsOneWidget);
+        expect(find.textContaining('A member needs help'), findsOneWidget);
         // The user tapped Stop here before, so nothing starts by itself.
         expect(find.text('Share my location'), findsOneWidget);
       }));
@@ -269,5 +270,34 @@ void main() {
     await show(tester, const ChatListScreen(), then: () async {
       expect(find.text('Night walk'), findsOneWidget);
     });
+  });
+
+  testWidgets('calling for help sends the SOS once, before the countdown ends',
+      (tester) async {
+    var sent = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                SosConfirmationSheet.show(context, onTrigger: () => sent++),
+            child: const Text('SOS'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('SOS'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Send now and call 112'));
+    expect(sent, 1);
+    // The missing dialer is reported outside the test's fake clock.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+    // There is no dialer in tests, so the user is told to call.
+    expect(find.textContaining('Call 112 yourself'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(sent, 1);
   });
 }

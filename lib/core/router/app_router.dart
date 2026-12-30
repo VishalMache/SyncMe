@@ -57,9 +57,9 @@ class AppRouter {
       // Rebuild router when AuthBloc state changes
       refreshListenable: GoRouterAuthNotifier(authBloc),
       redirect: (context, state) {
-        // Handle Supabase custom scheme deep link (com.syncup.app://login-callback/)
+        // Handle Supabase custom scheme deep link (com.syncme.app://login-callback/)
         // GoRouter sees the host as 'login-callback' and the path as '/' by default.
-        if (state.uri.scheme == 'com.syncup.app' &&
+        if (state.uri.scheme == 'com.syncme.app' &&
             state.uri.host == 'login-callback') {
           return '/login-callback';
         }
@@ -111,7 +111,7 @@ class AppRouter {
           name: 'login',
           builder: (context, state) => const LoginScreen(),
         ),
-        // Catches com.syncup.app://login-callback/... after Google OAuth.
+        // Catches com.syncme.app://login-callback/... after Google OAuth.
         // Supabase's internal app_links listener processes the token;
         // once AuthAuthenticated fires the router navigates to /home.
         GoRoute(
@@ -221,7 +221,7 @@ class AppRouter {
           name: 'room-history',
           builder: (context, state) {
             final roomId = state.pathParameters['roomId']!;
-            final roomName = state.uri.queryParameters['roomName'] ?? 'Room History';
+            final roomName = state.uri.queryParameters['roomName'] ?? 'Trip';
             return RoomHistoryScreen(roomId: roomId, roomName: roomName);
           },
         ),

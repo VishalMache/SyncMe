@@ -6,7 +6,6 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/app_sizes.dart';
 import '../../../core/constants/app_radii.dart';
-import '../../../core/widgets/app_buttons.dart';
 
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
@@ -112,7 +111,7 @@ class LoginScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSizes.spacingXS),
                     Text(
-                      'Sign in to keep your group safe\nduring your next trek.',
+                      'Sign in to keep your group safe\non your next trip.',
                       textAlign: TextAlign.center,
                       style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted, height: 1.5),
                     ),
@@ -125,13 +124,36 @@ class LoginScreen extends StatelessWidget {
 
                         return SizedBox(
                           width: double.infinity,
-                          child: AppButton.secondary(
-                            label: 'Sign in with Google',
-                            icon: Icons.login_rounded,
-                            isLoading: isLoading,
-                            onPressed: () => context
-                                .read<AuthBloc>()
-                                .add(const GoogleSignInRequested()),
+                          height: 56,
+                          child: OutlinedButton(
+                            onPressed: isLoading
+                                ? null
+                                : () => context
+                                    .read<AuthBloc>()
+                                    .add(const GoogleSignInRequested()),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF1F1F1F),
+                              side: const BorderSide(color: Color(0xFF747775)),
+                              shape: const StadiumBorder(),
+                              textStyle: AppTextStyles.labelLarge,
+                            ),
+                            child: isLoading
+                                ? const SizedBox.square(
+                                    dimension: 24,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2.5))
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Image.asset(
+                                          'assets/images/google_logo.png',
+                                          width: 22,
+                                          height: 22),
+                                      const SizedBox(width: 12),
+                                      const Text('Sign in with Google'),
+                                    ],
+                                  ),
                           ),
                         );
                       },

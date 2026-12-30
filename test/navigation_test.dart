@@ -31,10 +31,10 @@ void main() {
   test('only well-formed invite links are accepted', () {
     (String, String)? parse(String link) =>
         DeepLinkService.parseInvite(Uri.parse(link));
-    expect(parse('com.syncup.app://join/room/abc123'), ('room', 'ABC123'));
+    expect(parse('com.syncme.app://join/room/abc123'), ('room', 'ABC123'));
     expect(parse('https://syncup.app/join/group/ABC123'), ('group', 'ABC123'));
-    expect(parse('com.syncup.app://login-callback/?code=1'), isNull);
+    expect(parse('com.syncme.app://login-callback/?code=1'), isNull);
     expect(parse('https://evil.example/join/group/ABC123'), isNull);
-    expect(parse('com.syncup.app://join/room/..%2Fx'), isNull);
+    expect(parse('com.syncme.app://join/room/..%2Fx'), isNull);
   });
 }

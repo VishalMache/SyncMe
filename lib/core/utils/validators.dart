@@ -38,13 +38,13 @@ class Validators {
   // Room name validator
   static String? validateRoomName(String? value) {
     if (value == null || value.trim().isEmpty) {
-      return 'Room name is required';
+      return 'Trip name is required';
     }
     if (value.length > maxRoomNameLength) {
-      return 'Room name must be $maxRoomNameLength characters or less';
+      return 'Trip name must be $maxRoomNameLength characters or less';
     }
     if (RegExp(r'[<>]').hasMatch(value)) {
-      return 'Room name cannot contain < or >';
+      return 'Trip name cannot contain < or >';
     }
     return null;
   }

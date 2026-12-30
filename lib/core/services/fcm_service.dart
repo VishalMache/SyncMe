@@ -17,7 +17,7 @@ class FcmService {
   );
   static const _general = AndroidNotificationChannel(
     'syncme_general',
-    'Chat and rooms',
+    'Chat and trips',
     description: 'Messages from your group',
     importance: Importance.high,
   );

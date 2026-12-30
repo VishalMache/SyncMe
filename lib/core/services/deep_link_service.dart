@@ -6,8 +6,8 @@ import '../../features/room/bloc/room_bloc.dart';
 
 /// Joins the group or room of an opened invite link:
 ///
-///   com.syncup.app://join/group/{code}   https://syncup.app/join/group/{code}
-///   com.syncup.app://join/room/{code}    https://syncup.app/join/room/{code}
+///   com.syncme.app://join/group/{code}   https://syncup.app/join/group/{code}
+///   com.syncme.app://join/room/{code}    https://syncup.app/join/room/{code}
 ///
 /// Sign-in callbacks are handled by Supabase and ignored here.
 class DeepLinkService {
@@ -46,7 +46,7 @@ class DeepLinkService {
   /// Kind and code of an invite link, or null for any other link.
   static (String, String)? parseInvite(Uri uri) {
     final path = switch (uri) {
-      Uri(scheme: 'com.syncup.app', host: 'join') => uri.pathSegments,
+      Uri(scheme: 'com.syncme.app', host: 'join') => uri.pathSegments,
       Uri(scheme: 'https', host: 'syncup.app')
           when uri.pathSegments.firstOrNull == 'join' =>
         uri.pathSegments.skip(1).toList(),

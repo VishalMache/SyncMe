@@ -16,7 +16,9 @@ import '../../../core/widgets/network_status_banner.dart';
 import '../../sos/bloc/sos_bloc.dart';
 import '../bloc/map_bloc.dart';
 import '../bloc/room_bloc.dart';
+import '../model/room_member_model.dart';
 import '../model/room_model.dart';
+import '../widgets/call_emergency.dart';
 import '../widgets/drop_pin_sheet.dart';
 import '../widgets/member_detail_sheet.dart';
 import '../widgets/pin_detail_sheet.dart';
@@ -300,7 +302,7 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   Widget _buildAlerts(RoomModel room) {
     final members = switch (_rooms.state) {
       RoomLoaded(:final members) => members,
-      _ => const [],
+      _ => const <RoomMemberModel>[],
     };
     return BlocBuilder<SosBloc, SosState>(
       builder: (context, sos) => BlocBuilder<MapBloc, MapState>(
@@ -308,10 +310,15 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
         builder: (context, map) => Column(
           children: [
             if (sos.roomId == room.id && sos.phase != SosPhase.idle)
-              _Alert(text: _ownSosText(sos)),
+              _Alert(
+                text: _ownSosText(sos),
+                onCall: sos.phase == SosPhase.cancelling
+                    ? null
+                    : () => callEmergency(ScaffoldMessenger.of(context)),
+              ),
             for (final id in map.inDanger.where((id) => id != _me))
               _Alert(
-                text: '${members.where((m) => m.userId == id).firstOrNull?.displayName ?? 'A member'}'
+                text: '${_nameOf(members.where((m) => m.userId == id).firstOrNull)}'
                     ' needs help. Tap to see where.',
                 onTap: () {
                   if (map.followMyLocation) {
@@ -326,6 +333,11 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
         ),
       ),
     );
+  }
+
+  static String _nameOf(RoomMemberModel? member) {
+    final name = member?.displayName?.trim() ?? '';
+    return name.isEmpty ? 'A member' : name;
   }
 
   static String _ownSosText(SosState sos) => switch (sos.phase) {
@@ -398,7 +410,8 @@ class _Message extends StatelessWidget {
 class _Alert extends StatelessWidget {
   final String text;
   final VoidCallback? onTap;
-  const _Alert({required this.text, this.onTap});
+  final VoidCallback? onCall;
+  const _Alert({required this.text, this.onTap, this.onCall});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -420,6 +433,16 @@ class _Alert extends StatelessWidget {
                         style: const TextStyle(
                             color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
+                  if (onCall != null) ...[
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: onCall,
+                      style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.error),
+                      child: const Text('Call $emergencyNumber'),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -514,7 +537,7 @@ class _TopBar extends StatelessWidget {
                       children: [
                         Container(width: 6, height: 6, decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle)),
                         const SizedBox(width: 6),
-                        Text('LIVE TREK', style: AppTextStyles.labelSmall.copyWith(color: AppColors.success, fontWeight: FontWeight.w900, fontSize: 9, letterSpacing: 1.0)),
+                        Text('LIVE TRIP', style: AppTextStyles.labelSmall.copyWith(color: AppColors.success, fontWeight: FontWeight.w900, fontSize: 9, letterSpacing: 1.0)),
                       ],
                     ),
                   ],

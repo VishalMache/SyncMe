@@ -70,7 +70,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.syncup.app"
+                <data android:scheme="com.syncme.app"
                       android:host="login-callback"
                       android:path="/" />
             </intent-filter>
@@ -80,7 +80,7 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="com.syncup.app" android:host="join"/>
+                <data android:scheme="com.syncme.app" android:host="join"/>
             </intent-filter>
 
             <!-- App Links: https://syncup.app/join/group/{token} and /join/room/{token} -->

@@ -95,28 +95,11 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Trek Chat',
+                    'Trip chat',
                     style: AppTextStyles.headlineSmall.copyWith(
                       fontWeight: FontWeight.w900,
                       color: AppColors.secondary,
                     ),
-                  ),
-                  Row(
-                    children: [
-                      Container(
-                        width: 8, height: 8,
-                        decoration: const BoxDecoration(color: Color(0xFF2ECC71), shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'LIVE SESSION',
-                        style: AppTextStyles.labelSmall.copyWith(
-                          color: const Color(0xFF2ECC71),
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -154,8 +137,8 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                       if (state.messages.isEmpty) {
                         return const EmptyState(
                           icon: Icons.chat_bubble_outline_rounded,
-                          title: 'Quiet on the Trail',
-                          subtitle: 'Send a message to sync up with your trekking buddies!',
+                          title: 'No messages yet',
+                          subtitle: 'Say hello to everyone on this trip.',
                         );
                       }
                       
@@ -283,6 +266,9 @@ class _ChatScreenState extends State<ChatScreen> with SingleTickerProviderStateM
                   hintText: 'Share an update...',
                   hintStyle: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
                 onSubmitted: (_) => _sendMessage(),

@@ -158,7 +158,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                       Text('BIO', style: AppTextStyles.labelSmall.copyWith(color: AppColors.secondary.withOpacity(0.5), fontWeight: FontWeight.w900, letterSpacing: 1.5)),
                       const SizedBox(height: 12),
                       AppTextField(
-                        label: 'Tell us about your treks...',
+                        label: 'Tell us about your trips...',
                         controller: _bioController,
                         validator: Validators.validateBio,
                         maxLength: Validators.maxBioLength,

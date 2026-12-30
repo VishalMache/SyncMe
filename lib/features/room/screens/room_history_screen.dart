@@ -359,9 +359,9 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
                                         final minutes = (time - _start) ~/ 60;
                                         return Row(
                                           children: [
-                                            _StatCard(icon: Icons.location_on_rounded, label: 'DIST', value: _km(_distance(time))),
-                                            _StatCard(icon: Icons.timer_rounded, label: 'TIME', value: '${minutes ~/ 60}h ${minutes % 60}m'),
-                                            _StatCard(icon: Icons.group_rounded, label: 'MEMB', value: '${_tracks.length}'),
+                                            _StatCard(icon: Icons.location_on_rounded, label: 'Distance', value: _km(_distance(time))),
+                                            _StatCard(icon: Icons.timer_rounded, label: 'Time', value: '${minutes ~/ 60}h ${minutes % 60}m'),
+                                            _StatCard(icon: Icons.group_rounded, label: 'Members', value: '${_tracks.length}'),
                                             _StatCard(icon: Icons.emergency_rounded, label: 'SOS', value: '$sos', isAlert: sos > 0),
                                           ],
                                         );
@@ -486,7 +486,7 @@ class _StatCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black)),
             const SizedBox(height: 4),
-            Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF7F8C8D), fontWeight: FontWeight.bold)),
+            FittedBox(child: Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF7F8C8D), fontWeight: FontWeight.bold))),
           ],
         ),
       ),

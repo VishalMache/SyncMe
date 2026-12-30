@@ -65,9 +65,12 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               backgroundColor: const Color(0xFFF8F9FA),
               surfaceTintColor: Colors.transparent,
               elevation: 0,
+              leadingWidth: 72,
               leading: Padding(
                 padding: const EdgeInsets.only(left: 8.0, top: 8.0, bottom: 8.0),
                 child: IconButton(
+                  tooltip: 'Back',
+                  padding: EdgeInsets.zero,
                   icon: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -85,7 +88,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               flexibleSpace: FlexibleSpaceBar(
                 titlePadding: const EdgeInsets.only(left: 24, bottom: 16, right: 24),
                 title: Text(
-                  'Start Trek Room',
+                  'Start a Trip',
                   style: AppTextStyles.headlineMedium.copyWith(
                     fontWeight: FontWeight.bold,
                     color: AppColors.secondary,
@@ -129,12 +132,12 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Live Sync Session',
+                                'Live location',
                                 style: AppTextStyles.labelLarge.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Members in this room share their live location in real-time until the session ends.',
+                                'People on this trip can share their live location until the trip ends.',
                                 style: AppTextStyles.bodySmall.copyWith(color: Colors.white.withOpacity(0.9), height: 1.4),
                               ),
                             ],
@@ -162,14 +165,14 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Room Details',
+                            'Trip details',
                             style: AppTextStyles.headlineSmall.copyWith(color: AppColors.secondary, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 24),
                           
                           // Room Name Field
                           AppTextField(
-                            label: 'Room Name',
+                            label: 'Trip name',
                             controller: _nameController,
                             validator: Validators.validateRoomName,
                             maxLength: Validators.maxRoomNameLength,
@@ -239,7 +242,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Room goes live instantly upon creation',
+                                  'The trip goes live as soon as you create it',
                                   style: AppTextStyles.bodySmall.copyWith(
                                     color: _startImmediately ? AppColors.secondary.withOpacity(0.7) : AppColors.onSurfaceMuted.withOpacity(0.7),
                                   ),
@@ -303,7 +306,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                   const Icon(Icons.add_location_alt_rounded, color: Colors.white, size: 20),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Create Room',
+                                    'Create Trip',
                                     style: AppTextStyles.labelLarge.copyWith(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,

@@ -30,12 +30,24 @@ class _InviteScreenState extends State<InviteScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.darkSurface, // Dark theme for invite screen
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text('Invite Members'),
-        backgroundColor: AppColors.secondary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
         elevation: 0,
+        centerTitle: false,
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)]),
+            child: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.secondary, size: 18),
+          ),
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Invite Members',
+          style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary),
+        ),
       ),
       body: BlocBuilder<GroupBloc, GroupState>(
         builder: (context, state) {
@@ -48,7 +60,7 @@ class _InviteScreenState extends State<InviteScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(state.message, style: AppTextStyles.bodyLarge.copyWith(color: Colors.white)),
+                  Text(state.message, style: AppTextStyles.bodyLarge),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: () => context
@@ -84,7 +96,7 @@ class _InviteBody extends StatelessWidget {
     required this.onRotate,
   });
 
-  String get _appLink => 'com.syncup.app://join/group/$inviteCode';
+  String get _appLink => 'com.syncme.app://join/group/$inviteCode';
 
   void _share() {
     Share.share(
@@ -97,8 +109,8 @@ class _InviteBody extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Regenerate Code?'),
-        content: const Text('This will invalidate the current invite code. Existing members will not be affected.'),
+        title: const Text('Make a new code?'),
+        content: const Text('The current code and link stop working. Members stay in the group.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -110,7 +122,7 @@ class _InviteBody extends StatelessWidget {
               onRotate();
             },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            child: const Text('Regenerate', style: TextStyle(color: Colors.white)),
+            child: const Text('Make new code', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -123,23 +135,11 @@ class _InviteBody extends StatelessWidget {
       padding: const EdgeInsets.all(AppSizes.spacingXL),
       child: Column(
         children: [
-          const SizedBox(height: AppSizes.spacingS),
-
-          Text(
-            'TREK GROUP INVITATION',
-            style: AppTextStyles.labelMedium.copyWith(
-              color: AppColors.primary,
-              letterSpacing: 2.0,
-            ),
-          ),
-          const SizedBox(height: AppSizes.spacingL),
-
           // INP-004 Code Display Box
           AppCodeDisplayBox(
             code: inviteCode,
-            label: 'GROUP INVITATION CODE',
-            caption: 'Valid for the next 24 hours',
-            isDarkTheme: true,
+            label: 'GROUP CODE',
+            caption: 'Works until you make a new code',
           ),
 
           const SizedBox(height: AppSizes.spacingXL),
@@ -173,7 +173,7 @@ class _InviteBody extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSizes.spacingS),
                 Text(
-                  'Point camera to scan',
+                  'Or enter the code in SyncMe',
                   style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
                 ),
               ],
@@ -181,15 +181,6 @@ class _InviteBody extends StatelessWidget {
           ),
 
           const SizedBox(height: AppSizes.spacingXL),
-
-          Text(
-            'SHARE VIA',
-            style: AppTextStyles.labelMedium.copyWith(
-              color: AppColors.accent,
-              letterSpacing: 1.2,
-            ),
-          ),
-          const SizedBox(height: AppSizes.spacingM),
 
           AppButton.primary(
             label: 'Share Invite Link',
@@ -205,10 +196,10 @@ class _InviteBody extends StatelessWidget {
             child: OutlinedButton.icon(
               onPressed: () => _confirmRotate(context),
               icon: const Icon(Icons.refresh_rounded, size: 20),
-              label: const Text('REGENERATE CODE'),
+              label: const Text('Make a new code'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(AppSizes.buttonHeight),
-                foregroundColor: AppColors.primary, // using primary instead of secondary because it's dark bg
+                foregroundColor: AppColors.primary,
                 side: const BorderSide(color: AppColors.primary, width: 1.5),
                 textStyle: AppTextStyles.labelLarge,
                 shape: const RoundedRectangleBorder(

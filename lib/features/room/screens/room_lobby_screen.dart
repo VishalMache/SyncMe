@@ -37,15 +37,15 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
   void _copyCode(String code) {
     Clipboard.setData(ClipboardData(text: code));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Room code copied!')),
+      const SnackBar(content: Text('Trip code copied!')),
     );
   }
 
   void _shareRoom(String code) {
-    final link = 'com.syncup.app://join/room/$code';
+    final link = 'com.syncme.app://join/room/$code';
     Share.share(
       'Join my live SyncMe trip!\n\nRoom Code: $code\nLink: $link',
-      subject: 'SyncMe room invite',
+      subject: 'SyncMe trip invite',
     );
   }
 
@@ -77,7 +77,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
     if (trip.state.isSharing(widget.roomId)) await trip.stop();
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('You left the room')));
+        .showSnackBar(const SnackBar(content: Text('You left the trip')));
     context.canPop() ? context.pop() : context.go('/home');
   }
 
@@ -146,7 +146,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
                 }
               },
               onLeave: () async {
-                if (await _confirm('Leave room',
+                if (await _confirm('Leave trip',
                     'Your group will no longer see your location.', 'Leave')) {
                   _roomBloc.add(RoomLeaveRequested(state.room.id));
                 }
@@ -162,7 +162,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
                     : _roomBloc.add(RoomLoadRequested(widget.roomId)),
                 child: Text(state is RoomEnded
                     ? 'This trip has ended. See the route'
-                    : 'Open room'),
+                    : 'Open trip'),
               ),
             ),
           );
@@ -236,7 +236,7 @@ class _LobbyBody extends StatelessWidget {
                 child: const Icon(Icons.exit_to_app_rounded, color: Colors.white, size: 18),
               ),
               onPressed: onLeave,
-              tooltip: 'Leave room',
+              tooltip: 'Leave trip',
             ),
           if (isCreator && room.status != 'ended')
             IconButton(
@@ -246,7 +246,7 @@ class _LobbyBody extends StatelessWidget {
                 child: const Icon(Icons.stop_circle_outlined, color: Colors.white, size: 18),
               ),
               onPressed: onEnd,
-              tooltip: 'End room',
+              tooltip: 'End trip',
             ),
             const SizedBox(width: 8),
         ],
@@ -284,7 +284,7 @@ class _LobbyBody extends StatelessWidget {
                   child: FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
                     onPressed: isEnded ? onHistory : onJoin,
-                    child: Text(isEnded ? 'See the route' : 'Join room'),
+                    child: Text(isEnded ? 'See the route' : 'Join trip'),
                   ),
                 )
               else if (room.status == RoomStatus.pending && !isCreator)
@@ -420,7 +420,7 @@ class _LobbyBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text('ROOM CODE', style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.w900, letterSpacing: 2.0)),
+          Text('TRIP CODE', style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.w900, letterSpacing: 2.0)),
           const SizedBox(height: 16),
           GestureDetector(
             onTap: () => onCopyCode(room.roomCode!),

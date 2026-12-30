@@ -36,7 +36,7 @@ The app needs this backend. An app from before the `launch_core` migration does 
 
 4. Set the secrets `FCM_PROJECT_ID`, `FCM_SERVICE_ACCOUNT_EMAIL`, and `FCM_SERVICE_ACCOUNT_KEY` from a Firebase service account.
 5. In **Realtime > Settings**, turn off public access, so that only private channels work.
-6. In **Authentication > URL Configuration**, add `com.syncup.app://login-callback/`.
+6. In **Authentication > URL Configuration**, add `com.syncme.app://login-callback/`.
 
 ## Run the app
 
@@ -83,4 +83,4 @@ The database tests need Docker and use a throwaway Postgres container.
 
 Play Console also needs the privacy policy and an account deletion page at public addresses, the data safety form, and the declaration for the location foreground service with a short video.
 
-Links such as `https://syncup.app/join/room/ABC123` open the app only if you own the domain and host `/.well-known/assetlinks.json` there. The app shares `com.syncup.app://` links, which work without it.
+Links such as `https://syncup.app/join/room/ABC123` open the app only if you own the domain and host `/.well-known/assetlinks.json` there. The app shares `com.syncme.app://` links, which work without it.

@@ -6,11 +6,11 @@ By using SyncMe you agree to these terms. If you do not agree, please do not use
 
 ## 1. What SyncMe does
 
-SyncMe lets you create groups and rooms and share your live location, messages, and map pins with their members during a trip.
+SyncMe lets you create groups and trips and share your live location, messages, and map pins with their members.
 
 ## 2. Your responsibility
 
-- Share invite codes only with people you trust. Everyone in a room can see the location of members who share it.
+- Share invite codes only with people you trust. Everyone on a trip can see the location of members who share it.
 - Do not use SyncMe to track, harass, or watch anyone without their knowledge and consent.
 - Do not use the app while driving.
 - Do not send unlawful or abusive content.

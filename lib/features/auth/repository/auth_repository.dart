@@ -14,7 +14,7 @@ class AuthRepository {
   /// Opens the browser. The sign-in completes through the callback link.
   Future<void> signInWithGoogle() => _client.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: 'com.syncup.app://login-callback/',
+        redirectTo: 'com.syncme.app://login-callback/',
         authScreenLaunchMode: LaunchMode.externalApplication,
       );
 

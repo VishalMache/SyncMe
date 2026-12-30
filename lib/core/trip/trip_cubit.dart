@@ -231,7 +231,7 @@ class TripCubit extends Cubit<TripState> {
       emit(TripState(
         notice: switch (over) {
           'ended' => 'The trip has ended. Location sharing is off.',
-          _ => 'You are no longer in this room. Location sharing is off.',
+          _ => 'You are no longer on this trip. Location sharing is off.',
         },
       ));
       return;

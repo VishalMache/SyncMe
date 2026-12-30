@@ -85,9 +85,12 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               backgroundColor: const Color(0xFFF8F9FA),
               surfaceTintColor: Colors.transparent,
               elevation: 0,
+              leadingWidth: 72,
               leading: Padding(
                 padding: const EdgeInsets.only(left: 8.0, top: 8.0, bottom: 8.0),
                 child: IconButton(
+                  tooltip: 'Back',
+                  padding: EdgeInsets.zero,
                   icon: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -105,7 +108,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               flexibleSpace: FlexibleSpaceBar(
                 titlePadding: const EdgeInsets.only(left: 24, bottom: 16, right: 24),
                 title: Text(
-                  'New Trek Group',
+                  'New Group',
                   style: AppTextStyles.headlineMedium.copyWith(
                     fontWeight: FontWeight.bold,
                     color: AppColors.secondary,
@@ -161,7 +164,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Make your trek recognizable',
+                                  'Make your group easy to spot',
                                   style: AppTextStyles.bodySmall.copyWith(color: AppColors.onSurfaceMuted),
                                 ),
                               ],

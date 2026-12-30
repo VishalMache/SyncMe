@@ -95,7 +95,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _PermissionTile(
                         icon: Icons.location_on_rounded,
                         title: 'Location Services',
-                        subtitle: 'Required for trek tracking',
+                        subtitle: 'Needed to share your trip',
                         isGranted: _locationGranted,
                         onTap: () async {
                           if (!_locationGranted) {

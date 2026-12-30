@@ -268,20 +268,6 @@ class _ProfileBody extends StatelessWidget {
               ? const Icon(Icons.person_rounded, size: 48, color: AppColors.onSurfaceMuted)
               : null,
         ),
-        // Status Badge
-        Positioned(
-          bottom: 16, right: 16,
-          child: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2ECC71),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 3),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10)],
-            ),
-            child: const Icon(Icons.check_rounded, size: 14, color: Colors.white),
-          ),
-        ),
       ],
     );
   }

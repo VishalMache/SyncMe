@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'call_emergency.dart';
 
 class SosConfirmationSheet extends StatefulWidget {
   final VoidCallback onTrigger;
@@ -11,6 +12,7 @@ class SosConfirmationSheet extends StatefulWidget {
       context: context,
       isDismissible: false,
       enableDrag: false,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -56,10 +58,21 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
     Navigator.pop(context);
   }
 
+  /// The SOS goes out first, because the countdown stops behind the dialer.
+  void _sendAndCall() {
+    if (_isCancelled) return;
+    _isCancelled = true;
+    _controller.stop();
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    widget.onTrigger();
+    callEmergency(messenger);
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -81,7 +94,7 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
             ),
             const SizedBox(height: 8),
             const Text(
-              'Notifying all group members immediately. Tap cancel to stop.',
+              'Everyone on this trip will be alerted. This does not call emergency services.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Poppins',
@@ -89,7 +102,7 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
                 color: Color(0xFF2C3E50),
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
             Stack(
               alignment: Alignment.center,
               children: [
@@ -125,7 +138,31 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
                 ),
               ],
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFC0392B),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: _sendAndCall,
+                icon: const Icon(Icons.call_rounded),
+                label: const Text(
+                  'Send now and call $emergencyNumber',
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
