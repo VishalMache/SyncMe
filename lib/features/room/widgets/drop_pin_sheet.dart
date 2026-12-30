@@ -1,4 +1,5 @@
 import '../../../core/utils/api_errors.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -7,6 +8,8 @@ import '../repository/pin_repository.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
+import '../../../core/widgets/app_inputs.dart';
+import '../../../core/widgets/lake.dart';
 
 /// Bottom sheet triggered by a long-press on the map.
 class DropPinSheet extends StatefulWidget {
@@ -24,10 +27,8 @@ class DropPinSheet extends StatefulWidget {
     required LatLng position,
     required String roomId,
   }) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+    return showLakeSheet<void>(
+      context,
       builder: (_) => MultiBlocProvider(
         providers: [
           BlocProvider.value(value: context.read<MapBloc>()),
@@ -53,14 +54,12 @@ class _DropPinSheetState extends State<DropPinSheet> {
 
   static const _maxPins = 10;
 
+  // The three kinds of pin: id sent to the server, name, icon.
   static const _types = [
-    _PinType('meetup', 'Meetup', Icons.location_on_rounded, Color(0xFF27AE60)),
-    _PinType('danger', 'Danger', Icons.warning_rounded, Color(0xFFE67E22)),
-    _PinType('custom', 'Custom', Icons.bookmark_rounded, Color(0xFF2980B9)),
+    ('meetup', 'Meetup', LucideIcons.mapPin),
+    ('danger', 'Danger', LucideIcons.triangleAlert),
+    ('custom', 'Custom', LucideIcons.bookmark),
   ];
-
-  Color get _selectedColor =>
-      _types.firstWhere((t) => t.id == _selectedType).color;
 
   @override
   void dispose() {
@@ -101,263 +100,93 @@ class _DropPinSheetState extends State<DropPinSheet> {
   Widget build(BuildContext context) {
     final pinCount = context.select((MapBloc b) => b.state.pinCount);
     final atLimit = pinCount >= _maxPins;
+    final muted =
+        AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted);
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8F9FA), // Modern off-white
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.15),
-              blurRadius: 30,
-              offset: const Offset(0, -10),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Grab Handle
-            Container(
-              margin: const EdgeInsets.only(top: 12),
-              width: 40, height: 4,
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.05),
-                borderRadius: BorderRadius.circular(2),
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Drop a Pin', style: AppTextStyles.headlineMedium),
               ),
-            ),
-            
-            Flexible(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Header Row
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: _selectedColor.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Icon(Icons.push_pin_rounded,
-                                  color: _selectedColor, size: 22),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Drop a Pin',
-                                      style: AppTextStyles.headlineSmall.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.secondary,
-                                      )),
-                                  Text(
-                                    atLimit ? 'Limit reached' : 'Mark a location on the map',
-                                    style: AppTextStyles.bodySmall.copyWith(
-                                      color: AppColors.onSurfaceMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: atLimit
-                                    ? AppColors.error.withOpacity(0.1)
-                                    : AppColors.success.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                '$pinCount / $_maxPins',
-                                style: TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: atLimit ? AppColors.error : AppColors.success,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-
-                        if (atLimit)
-                          _buildLimitWarning()
-                        else ...[
-                          // ── Pin Type Selection ──
-                          const _SectionHeader(title: 'PIN CATEGORY'),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: _types.map((t) {
-                              final isSelected = _selectedType == t.id;
-                              return Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: _TypeCard(
-                                    type: t,
-                                    isSelected: isSelected,
-                                    onTap: () => setState(() => _selectedType = t.id),
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 24),
-
-                          // ── Details Card ──
-                          const _SectionHeader(title: 'DETAILS'),
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(24),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.03),
-                                  blurRadius: 15,
-                                  offset: const Offset(0, 5),
-                                ),
-                              ],
-                            ),
-                            child: Column(
-                              children: [
-                                TextFormField(
-                                  controller: _labelController,
-                                  maxLength: Validators.maxPinLabelLength,
-                                  decoration: InputDecoration(
-                                    labelText: 'Label *',
-                                    hintText: 'e.g. Base Camp',
-                                    border: InputBorder.none,
-                                    icon: Icon(Icons.edit_rounded, color: _selectedColor, size: 20),
-                                    counterText: '',
-                                  ),
-                                  style: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 15),
-                                  validator: Validators.validatePinLabel,
-                                ),
-                                const Divider(height: 32),
-                                TextFormField(
-                                  controller: _noteController,
-                                  maxLines: 2,
-                                  maxLength: Validators.maxPinNoteLength,
-                                  decoration: InputDecoration(
-                                    labelText: 'Note (optional)',
-                                    hintText: 'Add extra info...',
-                                    border: InputBorder.none,
-                                    icon: Icon(Icons.notes_rounded, color: AppColors.onSurfaceMuted, size: 20),
-                                  ),
-                                  style: const TextStyle(fontFamily: 'Poppins', fontSize: 14),
-                                  validator: Validators.validatePinNote,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 32),
-
-                          // ── Submit Button ──
-                          GestureDetector(
-                            onTap: _isLoading ? null : _drop,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 300),
-                              width: double.infinity,
-                              height: 56,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: _isLoading
-                                      ? [Colors.grey.shade400, Colors.grey.shade500]
-                                      : [const Color(0xFFFF8A65), const Color(0xFFFF6E40)],
-                                ),
-                                borderRadius: BorderRadius.circular(18),
-                                boxShadow: [
-                                  if (!_isLoading)
-                                    BoxShadow(
-                                      color: const Color(0xFFFF8A65).withOpacity(0.4),
-                                      blurRadius: 15,
-                                      offset: const Offset(0, 5),
-                                    )
-                                ],
-                              ),
-                              child: Center(
-                                child: _isLoading
-                                    ? const SizedBox(
-                                        width: 24, height: 24,
-                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                      )
-                                    : Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(Icons.add_location_alt_rounded, color: Colors.white, size: 20),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            'Drop Pin',
-                                            style: AppTextStyles.labelLarge.copyWith(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 16,
-                                              letterSpacing: 0.5,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
+              Text('$pinCount / $_maxPins',
+                  style: atLimit
+                      ? muted.copyWith(color: AppColors.error)
+                      : muted),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(atLimit ? 'Limit reached' : 'Mark a location on the map',
+              style: muted),
+          const SizedBox(height: 20),
+          if (atLimit)
+            const LakeRow(
+              icon: LucideIcons.triangleAlert,
+              iconColor: AppColors.error,
+              color: AppColors.row,
+              title: 'Pin Limit Reached',
+              subtitle: 'Remove a pin to add a new one.',
+            )
+          else ...[
+            const LakeLabel('Pin category'),
+            Row(
+              children: [
+                for (final (id, label, icon) in _types)
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(left: id == 'meetup' ? 0 : 8),
+                      child: _TypeChip(
+                        label: label,
+                        icon: icon,
+                        selected: _selectedType == id,
+                        onTap: () => setState(() => _selectedType = id),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLimitWarning() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.error.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.error.withOpacity(0.2)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: const BoxDecoration(color: AppColors.error, shape: BoxShape.circle),
-            child: const Icon(Icons.warning_rounded, color: Colors.white, size: 20),
-          ),
-          const SizedBox(width: 16),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Pin Limit Reached',
-                  style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.bold, color: AppColors.error),
-                ),
-                Text(
-                  'Remove a pin to add a new one.',
-                  style: TextStyle(fontFamily: 'Poppins', fontSize: 12, color: AppColors.error),
-                ),
               ],
             ),
+            const SizedBox(height: 20),
+            AppTextField(
+              label: 'Label *',
+              hintText: 'e.g. Base Camp',
+              controller: _labelController,
+              maxLength: Validators.maxPinLabelLength,
+              validator: Validators.validatePinLabel,
+            ),
+            const SizedBox(height: 16),
+            AppTextField(
+              label: 'Note (optional)',
+              hintText: 'Add extra info...',
+              controller: _noteController,
+              maxLines: 2,
+              maxLength: Validators.maxPinNoteLength,
+              validator: Validators.validatePinNote,
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _isLoading ? null : _drop,
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Drop Pin'),
+            ),
+          ],
+          const SizedBox(height: 4),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.onSurface,
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(atLimit ? 'Close' : 'Cancel'),
           ),
         ],
       ),
@@ -365,96 +194,50 @@ class _DropPinSheetState extends State<DropPinSheet> {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  const _SectionHeader({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontFamily: 'Poppins',
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-          color: AppColors.onSurfaceMuted,
-          letterSpacing: 1.2,
-        ),
-      ),
-    );
-  }
-}
-
-class _TypeCard extends StatelessWidget {
-  final _PinType type;
-  final bool isSelected;
+/// One pin category. The chosen one is black, the others are grey.
+class _TypeChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
   final VoidCallback onTap;
 
-  const _TypeCard({
-    required this.type,
-    required this.isSelected,
+  const _TypeChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: isSelected ? type.color : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? type.color : Colors.black.withOpacity(0.05),
-            width: 2,
+    final ink = selected ? Colors.white : AppColors.onSurface;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppColors.onSurface : AppColors.row,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: ink),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.labelLarge.copyWith(color: ink)),
+                ),
+              ],
+            ),
           ),
-          boxShadow: [
-            if (isSelected)
-              BoxShadow(
-                color: type.color.withOpacity(0.3),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              )
-            else
-              BoxShadow(
-                color: Colors.black.withOpacity(0.02),
-                blurRadius: 5,
-                offset: const Offset(0, 2),
-              ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Icon(
-              type.icon,
-              color: isSelected ? Colors.white : type.color,
-              size: 28,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              type.label,
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: isSelected ? Colors.white : AppColors.secondary,
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
-}
-
-class _PinType {
-  final String id;
-  final String label;
-  final IconData icon;
-  final Color color;
-  const _PinType(this.id, this.label, this.icon, this.color);
 }

@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/widgets/lake.dart';
 import 'call_emergency.dart';
 
 class SosConfirmationSheet extends StatefulWidget {
@@ -8,14 +12,10 @@ class SosConfirmationSheet extends StatefulWidget {
   const SosConfirmationSheet({super.key, required this.onTrigger});
 
   static Future<void> show(BuildContext context, {required VoidCallback onTrigger}) {
-    return showModalBottomSheet(
-      context: context,
+    // The user must choose: the sheet does not close on a tap outside.
+    return showLakeSheet(
+      context,
       isDismissible: false,
-      enableDrag: false,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => SosConfirmationSheet(onTrigger: onTrigger),
     );
   }
@@ -71,124 +71,56 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.warning_amber_rounded,
-              color: Color(0xFFC0392B),
-              size: 48,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Sending SOS Alert...',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFFC0392B),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Everyone on this trip will be alerted. This does not call emergency services.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 14,
-                color: Color(0xFF2C3E50),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Stack(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Sending SOS Alert...', style: AppTextStyles.displayMedium),
+        const SizedBox(height: 8),
+        Text(
+          'Everyone on this trip will be alerted. This does not call emergency services.',
+          style:
+              AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted),
+        ),
+        const SizedBox(height: 20),
+        Center(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) => Stack(
               alignment: Alignment.center,
               children: [
                 SizedBox(
-                  width: 80,
-                  height: 80,
-                  child: AnimatedBuilder(
-                    animation: _controller,
-                    builder: (context, child) {
-                      return CircularProgressIndicator(
-                        value: 1.0 - _controller.value,
-                        strokeWidth: 8,
-                        color: const Color(0xFFC0392B),
-                        backgroundColor: Colors.grey.shade200,
-                      );
-                    },
+                  width: 88,
+                  height: 88,
+                  child: CircularProgressIndicator(
+                    value: 1.0 - _controller.value,
+                    strokeWidth: 7,
+                    color: AppColors.error,
+                    backgroundColor: AppColors.row,
                   ),
                 ),
-                AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, child) {
-                    final secondsLeft = (3 - (_controller.value * 3)).ceil();
-                    return Text(
-                      '$secondsLeft',
-                      style: const TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFC0392B),
-                      ),
-                    );
-                  },
+                Text(
+                  '${(3 - (_controller.value * 3)).ceil()}',
+                  style: AppTextStyles.displayLarge.copyWith(fontSize: 36),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFC0392B),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: _sendAndCall,
-                icon: const Icon(Icons.call_rounded),
-                label: const Text(
-                  'Send now and call $emergencyNumber',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey.shade200,
-                  foregroundColor: const Color(0xFF2C3E50),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  elevation: 0,
-                ),
-                onPressed: _cancel,
-                child: const Text(
-                  'CANCEL',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: 20),
+        ElevatedButton.icon(
+          style: LakeButtons.danger,
+          onPressed: _sendAndCall,
+          icon: const Icon(LucideIcons.phone, size: 20),
+          label: const Text('Send now and call $emergencyNumber'),
+        ),
+        const SizedBox(height: 8),
+        ElevatedButton(
+          style: LakeButtons.quiet,
+          onPressed: _cancel,
+          child: const Text('CANCEL'),
+        ),
+      ],
     );
   }
 }

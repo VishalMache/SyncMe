@@ -1,4 +1,7 @@
 import '../../../core/utils/api_errors.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/widgets/lake.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -22,9 +25,8 @@ class PinDetailSheet extends StatelessWidget {
     required SharedPinModel pin,
     required String roomCreatorId,
   }) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
+    showLakeSheet<void>(
+      context,
       builder: (_) => MultiBlocProvider(
         providers: [
           BlocProvider.value(value: context.read<MapBloc>()),
@@ -37,16 +39,10 @@ class PinDetailSheet extends StatelessWidget {
     );
   }
 
-  Color get _typeColor => switch (pin.type) {
-        'meetup' => const Color(0xFF27AE60),
-        'danger' => const Color(0xFFE67E22),
-        _ => const Color(0xFF2980B9),
-      };
-
   String get _typeLabel => switch (pin.type) {
-        'meetup' => '📍 Meetup',
-        'danger' => '⚠️ Danger',
-        _ => '🔵 Custom',
+        'meetup' => 'Meetup',
+        'danger' => 'Danger',
+        _ => 'Custom',
       };
 
   String _timeAgo() {
@@ -64,144 +60,38 @@ class PinDetailSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(25),
-            blurRadius: 20,
-            offset: const Offset(0, -4),
-          ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LakeLabel('$_typeLabel · ${_timeAgo()}'),
+        Text(pin.label,
+            style: AppTextStyles.displayLarge,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis),
+        if (pin.note != null && pin.note!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(pin.note!,
+              style: AppTextStyles.bodyLarge
+                  .copyWith(color: AppColors.onSurfaceMuted)),
         ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Drag handle
-          Container(
-            margin: const EdgeInsets.only(top: 10),
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
-            ),
+        const SizedBox(height: 20),
+        if (_canRemove())
+          ElevatedButton(
+            style: LakeButtons.quiet,
+            onPressed: () => _removePin(context),
+            child: const Text('Remove Pin'),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: _typeColor.withAlpha(25),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(Icons.push_pin_rounded,
-                          color: _typeColor, size: 22),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            pin.label,
-                            style: const TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF2C3E50),
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: _typeColor.withAlpha(20),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  _typeLabel,
-                                  style: TextStyle(
-                                    fontFamily: 'Poppins',
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: _typeColor,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                _timeAgo(),
-                                style: const TextStyle(
-                                  fontFamily: 'Poppins',
-                                  fontSize: 11,
-                                  color: Color(0xFF95A5A6),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-
-                if (pin.note != null && pin.note!.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  const Divider(height: 1),
-                  const SizedBox(height: 12),
-                  Text(
-                    pin.note!,
-                    style: const TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 13,
-                      color: Color(0xFF5D6D7E),
-                    ),
-                  ),
-                ],
-
-                if (_canRemove()) ...[
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _removePin(context),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFC0392B),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: const Icon(Icons.delete_rounded, size: 18),
-                      label: const Text(
-                        'Remove Pin',
-                        style: TextStyle(
-                          fontFamily: 'Poppins',
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+        const SizedBox(height: 4),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.onSurface,
+            minimumSize: const Size.fromHeight(48),
           ),
-        ],
-      ),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
     );
   }
 

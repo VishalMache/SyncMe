@@ -1,13 +1,11 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../constants/app_colors.dart';
-import '../constants/app_radii.dart';
-import '../constants/app_sizes.dart';
 import '../constants/app_text_styles.dart';
+import 'lake.dart';
 
-/// Reusable input components matching the UI Design System specs.
-
-/// INP-001 & INP-002: Standard and Multiline Text Fields
+/// Text field with a small label above it. The app theme draws the box.
 class AppTextField extends StatelessWidget {
   final String label;
   final String? hintText;
@@ -45,16 +43,13 @@ class AppTextField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (label.isNotEmpty) ...[
-          Text(label, style: AppTextStyles.labelMedium.copyWith(color: AppColors.onSurfaceMuted)),
-          const SizedBox(height: AppSizes.spacingXS),
-        ],
+        if (label.isNotEmpty) LakeLabel(label),
         TextFormField(
           controller: controller,
           validator: validator,
           maxLength: maxLength,
           maxLines: maxLines,
-          minLines: maxLines > 1 ? (maxLines > 4 ? 4 : maxLines) : 1, // Minimum height for multiline
+          minLines: maxLines > 4 ? 4 : maxLines,
           keyboardType: keyboardType,
           readOnly: readOnly,
           onChanged: onChanged,
@@ -63,48 +58,23 @@ class AppTextField extends StatelessWidget {
           style: AppTextStyles.bodyLarge,
           decoration: InputDecoration(
             hintText: hintText,
-            hintStyle: AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted),
-            filled: true,
-            fillColor: AppColors.surface,
-            contentPadding: const EdgeInsets.all(AppSizes.spacingM),
             suffixIcon: suffixIcon,
             prefixIcon: prefixIcon,
-            counterText: '', // Hide default counter, we show custom if needed
-            border: OutlineInputBorder(
-              borderRadius: AppRadii.borderS,
-              borderSide: const BorderSide(color: AppColors.border, width: 1),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: AppRadii.borderS,
-              borderSide: const BorderSide(color: AppColors.border, width: 1),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: AppRadii.borderS,
-              borderSide: const BorderSide(color: AppColors.primary, width: 2),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: AppRadii.borderS,
-              borderSide: const BorderSide(color: AppColors.error, width: 2),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: AppRadii.borderS,
-              borderSide: const BorderSide(color: AppColors.error, width: 2),
-            ),
+            prefixIconColor: AppColors.onSurfaceMuted,
+            counterText: '', // Our own counter is below.
           ),
         ),
-        if (maxLength != null)
+        if (maxLength != null && controller != null)
           Align(
             alignment: Alignment.centerRight,
             child: Padding(
-              padding: const EdgeInsets.only(top: 4.0),
+              padding: const EdgeInsets.only(top: 4),
               child: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: controller ?? TextEditingController(),
-                builder: (context, value, _) {
-                  return Text(
-                    '${value.text.length}/$maxLength',
-                    style: AppTextStyles.bodySmall,
-                  );
-                },
+                valueListenable: controller!,
+                builder: (context, value, _) => Text(
+                  '${value.text.length}/$maxLength',
+                  style: AppTextStyles.bodySmall,
+                ),
               ),
             ),
           ),
@@ -113,92 +83,7 @@ class AppTextField extends StatelessWidget {
   }
 }
 
-/// INP-003: Search Field
-class AppSearchField extends StatefulWidget {
-  final String hintText;
-  final ValueChanged<String>? onChanged;
-
-  const AppSearchField({
-    super.key,
-    this.hintText = 'Search...',
-    this.onChanged,
-  });
-
-  @override
-  State<AppSearchField> createState() => _AppSearchFieldState();
-}
-
-class _AppSearchFieldState extends State<AppSearchField> {
-  final _controller = TextEditingController();
-  final _focusNode = FocusNode();
-  bool _isFocused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode.addListener(() {
-      setState(() {
-        _isFocused = _focusNode.hasFocus;
-      });
-    });
-    _controller.addListener(() {
-      if (widget.onChanged != null) {
-        widget.onChanged!(_controller.text);
-      }
-      setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        color: _isFocused ? AppColors.surface : AppColors.surfaceVariant,
-        borderRadius: AppRadii.borderFull,
-        boxShadow: _isFocused
-            ? [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.06),
-                  blurRadius: 2,
-                  offset: const Offset(0, 0),
-                )
-              ]
-            : null,
-      ),
-      child: TextField(
-        controller: _controller,
-        focusNode: _focusNode,
-        style: AppTextStyles.bodyLarge,
-        decoration: InputDecoration(
-          hintText: widget.hintText,
-          hintStyle: AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted),
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: AppSizes.spacingM, vertical: 12),
-          prefixIcon: const Icon(Icons.search_rounded, size: AppSizes.iconSM, color: AppColors.onSurfaceMuted),
-          suffixIcon: _controller.text.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.close_rounded, size: AppSizes.iconSM, color: AppColors.onSurfaceMuted),
-                  onPressed: () {
-                    _controller.clear();
-                    _focusNode.unfocus();
-                  },
-                )
-              : null,
-        ),
-      ),
-    );
-  }
-}
-
-/// INP-004: Code Display Box
+/// Shows an invite code in big letters with a button that copies it.
 class AppCodeDisplayBox extends StatefulWidget {
   final String code;
   final String label;
@@ -230,40 +115,31 @@ class _AppCodeDisplayBoxState extends State<AppCodeDisplayBox> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = widget.isDarkTheme ? AppColors.darkSurface : AppColors.secondary;
-    final textColor = widget.isDarkTheme ? AppColors.primary : Colors.white;
-    
+    final dark = widget.isDarkTheme;
+    final ink = dark ? Colors.white : AppColors.onSurface;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.label.isNotEmpty) ...[
-          Text(
-            widget.label,
-            style: AppTextStyles.labelMedium.copyWith(color: widget.isDarkTheme ? Colors.white70 : AppColors.onSurfaceMuted),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSizes.spacingXS),
-        ],
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: AppSizes.spacingL, horizontal: AppSizes.spacingM),
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: AppRadii.borderM,
-          ),
+        if (widget.label.isNotEmpty) Center(child: LakeLabel(widget.label)),
+        LakeCard(
+          color: dark ? AppColors.onSurface : AppColors.tint,
+          padding: const EdgeInsets.fromLTRB(56, 12, 8, 12),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Expanded(
-                child: Text(
-                  widget.code.toUpperCase(),
-                  style: AppTextStyles.inviteCode.copyWith(color: textColor),
-                  textAlign: TextAlign.center,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.code.toUpperCase(),
+                    style: AppTextStyles.inviteCode.copyWith(color: ink),
+                  ),
                 ),
               ),
               IconButton(
                 icon: Icon(
-                  _copied ? Icons.check_circle_rounded : Icons.copy_rounded,
-                  color: _copied ? AppColors.success : Colors.white70,
+                  _copied ? LucideIcons.circleCheck : LucideIcons.copy,
+                  color: _copied && !dark ? AppColors.success : ink,
+                  size: 22,
                 ),
                 onPressed: _handleCopy,
                 tooltip: 'Copy Code',
@@ -272,15 +148,9 @@ class _AppCodeDisplayBoxState extends State<AppCodeDisplayBox> {
           ),
         ),
         if (widget.caption != null) ...[
-          const SizedBox(height: AppSizes.spacingXS),
-          Text(
-            widget.caption!,
-            style: AppTextStyles.bodySmall.copyWith(
-              color: widget.isDarkTheme ? Colors.white54 : AppColors.onSurfaceMuted,
-              fontStyle: FontStyle.italic,
-            ),
-            textAlign: TextAlign.center,
-          ),
+          const SizedBox(height: 8),
+          Text(widget.caption!,
+              style: AppTextStyles.bodySmall, textAlign: TextAlign.center),
         ],
       ],
     );

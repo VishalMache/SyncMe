@@ -1,14 +1,14 @@
 // lib/features/group/screens/manage_members_screen.dart
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../bloc/group_bloc.dart';
 import '../model/member_model.dart';
-import '../../../core/widgets/shimmer_loading.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/widgets/empty_state.dart';
+import '../../../core/widgets/lake.dart';
 
 class ManageMembersScreen extends StatefulWidget {
   final String groupId;
@@ -36,63 +36,32 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
     super.dispose();
   }
 
+  void _reload() =>
+      context.read<GroupBloc>().add(GroupLoadRequested(widget.groupId));
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: false,
-        leading: IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)]),
-            child: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.secondary, size: 18),
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          'Members',
-          style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary),
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-          child: GestureDetector(
-            onTap: () {
-              context.push('/group/${widget.groupId}/invite');
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)]),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(color: const Color(0xFFFF8A65).withOpacity(0.4), blurRadius: 20, offset: const Offset(0, 10)),
-                ],
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.person_add_rounded, color: Colors.white, size: 20),
-                  SizedBox(width: 12),
-                  Text('Invite More Members', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.5)),
-                ],
-              ),
-            ),
-          ),
-        ),
+    return LakePage(
+      title: 'Members',
+      bottom: ElevatedButton.icon(
+        onPressed: () => context.push('/group/${widget.groupId}/invite'),
+        icon: const Icon(LucideIcons.userPlus, size: 20),
+        label: const Text('Invite More Members'),
       ),
       body: BlocBuilder<GroupBloc, GroupState>(
         builder: (context, state) {
           if (state is GroupLoading || state is GroupInitial) {
-            return ShimmerLoading.list();
+            return const Center(
+                child: CircularProgressIndicator(color: AppColors.primary));
           }
 
           if (state is GroupError) {
-            return Center(child: Text(state.message));
+            return LakeState(
+              icon: LucideIcons.cloudOff,
+              title: state.message,
+              action: 'Retry',
+              onAction: _reload,
+            );
           }
 
           if (state is! GroupLoaded) return const SizedBox.shrink();
@@ -108,76 +77,60 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
           final groupAdmins = members.where((m) => m.userId == group.ownerId).toList();
           final participants = members.where((m) => m.userId != group.ownerId).toList();
 
+          Widget tile(MemberModel m) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _MemberTile(
+                  member: m,
+                  isOwner: isOwner,
+                  isCurrentUser: m.userId == _currentUid,
+                  groupOwnerId: group.ownerId,
+                  onRemove: () => _confirmRemove(context, m),
+                ),
+              );
+
           return Column(
             children: [
-              // Search bar
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 15, offset: const Offset(0, 5))],
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    style: AppTextStyles.bodyMedium,
-                    decoration: InputDecoration(
-                      hintText: 'Search group members...',
-                      hintStyle: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
-                      prefixIcon: const Icon(Icons.search_rounded, color: AppColors.secondary, size: 22),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  style: AppTextStyles.bodyLarge,
+                  decoration: InputDecoration(
+                    hintText: 'Search group members...',
+                    hintStyle: AppTextStyles.bodyLarge
+                        .copyWith(color: AppColors.onSurfaceMuted),
+                    prefixIcon: const Icon(LucideIcons.search,
+                        color: AppColors.onSurfaceMuted, size: 20),
                   ),
                 ),
               ),
-
-              // Members List
               Expanded(
                 child: RefreshIndicator(
-                  onRefresh: () async {
-                    context.read<GroupBloc>().add(GroupLoadRequested(widget.groupId));
-                  },
+                  onRefresh: () async => _reload(),
                   child: members.isEmpty
-                      ? EmptyState(
-                          icon: Icons.search_off_rounded,
+                      ? LakeState(
+                          icon: _searchQuery.isEmpty
+                              ? LucideIcons.users
+                              : LucideIcons.searchX,
                           title: _searchQuery.isEmpty ? 'No Members' : 'No Results',
-                          subtitle: _searchQuery.isEmpty ? 'Invite members to join this group.' : 'No members match "$_searchQuery".',
+                          text: _searchQuery.isEmpty
+                              ? 'Invite members to join this group.'
+                              : 'No members match "$_searchQuery".',
                         )
                       : ListView(
-                          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                           children: [
                             if (groupAdmins.isNotEmpty) ...[
-                              _buildSectionHeader('GROUP ADMINS'),
+                              const LakeLabel('Owner'),
+                              ...groupAdmins.map(tile),
                               const SizedBox(height: 16),
-                              ...groupAdmins.map((m) => _MemberTile(
-                                member: m,
-                                isOwner: isOwner,
-                                isCurrentUser: m.userId == _currentUid,
-                                groupOwnerId: group.ownerId,
-                                onRemove: () => _confirmRemove(context, m),
-                              )),
-                              const SizedBox(height: 32),
                             ],
                             if (participants.isNotEmpty) ...[
-                              _buildSectionHeader('PARTICIPANTS (${participants.length})'),
-                              const SizedBox(height: 16),
-                              ...participants.map((m) => _MemberTile(
-                                member: m,
-                                isOwner: isOwner,
-                                isCurrentUser: m.userId == _currentUid,
-                                groupOwnerId: group.ownerId,
-                                onRemove: () => _confirmRemove(context, m),
-                              )),
+                              LakeLabel('Participants (${participants.length})'),
+                              ...participants.map(tile),
                             ],
-                            const SizedBox(height: 40),
                           ],
                         ),
                 ),
@@ -189,30 +142,33 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    return Text(
-      title,
-      style: AppTextStyles.labelSmall.copyWith(
-        color: AppColors.secondary.withOpacity(0.5),
-        fontWeight: FontWeight.w900,
-        letterSpacing: 2.0,
-      ),
-    );
-  }
-
   Future<void> _confirmRemove(BuildContext context, MemberModel member) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text('Remove Member', style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900)),
-        content: Text('Remove ${member.displayName ?? "this member"} from the group?', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel', style: TextStyle(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.bold))),
+    final confirmed = await showLakeSheet<bool>(
+      context,
+      builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Remove Member', style: AppTextStyles.displayMedium),
+          const SizedBox(height: 8),
+          Text(
+            'Remove ${member.displayName ?? "this member"} from the group?',
+            style: AppTextStyles.bodyLarge
+                .copyWith(color: AppColors.onSurfaceMuted),
+          ),
+          const SizedBox(height: 20),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            style: LakeButtons.danger,
+            onPressed: () => Navigator.pop(sheet, true),
+            child: const Text('Remove'),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => Navigator.pop(sheet, false),
+            style: TextButton.styleFrom(
+                foregroundColor: AppColors.onSurface,
+                minimumSize: const Size.fromHeight(48)),
+            child: const Text('Cancel'),
           ),
         ],
       ),
@@ -236,86 +192,25 @@ class _MemberTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isGroupOwner = member.userId == groupOwnerId;
-    
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 15, offset: const Offset(0, 5))],
-        border: isGroupOwner ? Border.all(color: AppColors.primary.withOpacity(0.2), width: 1.5) : null,
-      ),
-      child: Row(
-        children: [
-          // Avatar
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: 56, height: 56,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.background,
-                  border: Border.all(color: isGroupOwner ? AppColors.primary : Colors.white, width: 2),
-                ),
-                child: ClipOval(
-                  child: member.avatarUrl != null 
-                    ? Image.network(member.avatarUrl!, fit: BoxFit.cover) 
-                    : Center(child: Text(((member.displayName ?? '').characters.firstOrNull ?? '?').toUpperCase(), style: AppTextStyles.headlineSmall.copyWith(color: AppColors.secondary, fontWeight: FontWeight.w900, fontSize: 20))),
-                ),
-              ),
-              if (isGroupOwner)
-                Positioned(
-                  top: -2, right: -2,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
-                    child: const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 10),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(width: 16),
-          // Info
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'SyncMe User' : member.displayName!,
-                  style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary),
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          // Badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: isGroupOwner ? AppColors.primary.withOpacity(0.1) : AppColors.background,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              isGroupOwner ? 'OWNER' : 'MEMBER',
-              style: TextStyle(color: isGroupOwner ? AppColors.primary : AppColors.onSurfaceMuted, fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: 1.0),
-            ),
-          ),
-          // Actions
-          if (isOwner && !isCurrentUser && !isGroupOwner) ...[
-            const SizedBox(width: 12),
-            GestureDetector(
-              onTap: onRemove,
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: AppColors.error.withOpacity(0.1), shape: BoxShape.circle),
-                child: const Icon(Icons.remove_circle_rounded, color: AppColors.error, size: 18),
-              ),
-            ),
-          ],
-        ],
-      ),
+    final name = (member.displayName == null ||
+            member.displayName!.isEmpty ||
+            member.displayName == 'Unknown')
+        ? 'SyncMe User'
+        : member.displayName!;
+
+    return LakeRow(
+      leading: LakeAvatar(url: member.avatarUrl, id: member.userId, size: 48),
+      title: isCurrentUser ? '$name · You' : name,
+      subtitle: isGroupOwner ? 'Owner' : 'Member',
+      // Only the owner can remove other people.
+      trailing: isOwner && !isCurrentUser && !isGroupOwner
+          ? IconButton(
+              onPressed: onRemove,
+              tooltip: 'Remove',
+              icon: const Icon(LucideIcons.circleMinus,
+                  color: AppColors.error, size: 22),
+            )
+          : null,
     );
   }
 }

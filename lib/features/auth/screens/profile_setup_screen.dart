@@ -1,5 +1,6 @@
 // lib/features/auth/screens/profile_setup_screen.dart
 import 'dart:io';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,7 @@ import '../../../core/utils/validators.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/app_inputs.dart';
+import '../../../core/widgets/lake.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key});
@@ -88,108 +90,55 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(state.message), backgroundColor: AppColors.error));
         }
       },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF8F9FA),
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          centerTitle: false,
-          leading: IconButton(
-            icon: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)]),
-              child: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.secondary, size: 18),
-            ),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            'Setup Profile',
-            style: AppTextStyles.headlineSmall.copyWith(fontWeight: FontWeight.w900, color: AppColors.secondary),
-          ),
+      child: LakePage(
+        title: 'Setup Profile',
+        bottom: ElevatedButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2.5))
+              : const Text('Save Changes'),
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           child: Form(
             key: _formKey,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 32),
-                // Avatar Section
-                _buildAvatarPicker(),
-                const SizedBox(height: 12),
-                Text(
-                  'Tap to change photo',
-                  style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.bold),
+                Center(child: _buildAvatarPicker()),
+                const SizedBox(height: 8),
+                Center(
+                  child: Text('Tap to change photo',
+                      style: AppTextStyles.bodySmall),
                 ),
-                const SizedBox(height: 40),
-                
-                // Form Section
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 20, offset: const Offset(0, 10)),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('ACCOUNT DETAILS', style: AppTextStyles.labelSmall.copyWith(color: AppColors.secondary.withOpacity(0.5), fontWeight: FontWeight.w900, letterSpacing: 1.5)),
-                      const SizedBox(height: 24),
-                      AppTextField(
-                        label: 'Display Name',
-                        controller: _nameController,
-                        maxLength: 50,
-                        prefixIcon: const Icon(Icons.person_outline_rounded, color: AppColors.secondary),
-                        validator: Validators.validateDisplayName,
-                      ),
-                      const SizedBox(height: 20),
-                      AppTextField(
-                        label: 'Phone Number',
-                        controller: _phoneController,
-                        keyboardType: TextInputType.phone,
-                        prefixIcon: const Icon(Icons.phone_outlined, color: AppColors.secondary),
-                        validator: Validators.validatePhone,
-                      ),
-                      const SizedBox(height: 20),
-                      Text('BIO', style: AppTextStyles.labelSmall.copyWith(color: AppColors.secondary.withOpacity(0.5), fontWeight: FontWeight.w900, letterSpacing: 1.5)),
-                      const SizedBox(height: 12),
-                      AppTextField(
-                        label: 'Tell us about your trips...',
-                        controller: _bioController,
-                        validator: Validators.validateBio,
-                        maxLength: Validators.maxBioLength,
-                        maxLines: 3,
-                      ),
-                    ],
-                  ),
+                const SizedBox(height: 24),
+                AppTextField(
+                  label: 'Display Name',
+                  controller: _nameController,
+                  maxLength: 50,
+                  validator: Validators.validateDisplayName,
                 ),
-                const SizedBox(height: 40),
-                
-                // Submit Button
-                GestureDetector(
-                  onTap: _isSubmitting ? null : _submit,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)]),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(color: const Color(0xFFFF8A65).withOpacity(0.4), blurRadius: 20, offset: const Offset(0, 10)),
-                      ],
-                    ),
-                    child: Center(
-                      child: _isSubmitting 
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                        : const Text('Save Changes', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.5)),
-                    ),
-                  ),
+                const SizedBox(height: 16),
+                AppTextField(
+                  label: 'Phone Number',
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  validator: Validators.validatePhone,
                 ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 8),
+                Text('Optional · visible to trip members for calls',
+                    style: AppTextStyles.bodySmall),
+                const SizedBox(height: 16),
+                AppTextField(
+                  label: 'Bio',
+                  hintText: 'Tell us about your trips...',
+                  controller: _bioController,
+                  validator: Validators.validateBio,
+                  maxLength: Validators.maxBioLength,
+                  maxLines: 3,
+                ),
               ],
             ),
           ),
@@ -202,63 +151,63 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     return BlocBuilder<ProfileBloc, ProfileState>(
       builder: (context, state) {
         String? avatarUrl;
-        if (state is ProfileLoaded) avatarUrl = state.user.avatarUrl;
-        if (state is ProfileUpdating) avatarUrl = state.user.avatarUrl;
+        String? userId;
+        if (state is ProfileLoaded) {
+          avatarUrl = state.user.avatarUrl;
+          userId = state.user.id;
+        }
+        if (state is ProfileUpdating) {
+          avatarUrl = state.user.avatarUrl;
+          userId = state.user.id;
+        }
         final isUploadingAvatar = state is ProfileUpdating;
 
-        return GestureDetector(
-          onTap: isUploadingAvatar ? null : _pickImage,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Outer Glow
-              Container(
-                width: 120, height: 120,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.primary.withOpacity(0.08),
-                ),
-              ),
-              // Profile Image
-              Container(
-                width: 100, height: 100,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white,
-                  border: Border.all(color: Colors.white, width: 4),
-                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 20, offset: const Offset(0, 10))],
-                  image: _pickedImage != null
-                      ? DecorationImage(image: FileImage(_pickedImage!), fit: BoxFit.cover)
-                      : avatarUrl != null
-                          ? DecorationImage(image: NetworkImage(avatarUrl), fit: BoxFit.cover)
-                          : null,
-                ),
-                child: (_pickedImage == null && avatarUrl == null)
-                    ? const Icon(Icons.person_rounded, size: 48, color: AppColors.onSurfaceMuted)
-                    : null,
-              ),
-              // Uploading Overlay
-              if (isUploadingAvatar)
-                Container(
-                  width: 100, height: 100,
-                  decoration: BoxDecoration(color: Colors.black.withOpacity(0.4), shape: BoxShape.circle),
-                  child: const Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3)),
-                ),
-              // Camera Badge
-              Positioned(
-                bottom: 4, right: 4,
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)]),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 3),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10)],
+        return Semantics(
+          button: true,
+          label: 'Tap to change photo',
+          child: GestureDetector(
+            onTap: isUploadingAvatar ? null : _pickImage,
+            child: SizedBox.square(
+              dimension: 96,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // The photo just picked, or the saved one.
+                  if (_pickedImage != null)
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                          color: Colors.white, shape: BoxShape.circle),
+                      child: ClipOval(
+                          child:
+                              Image.file(_pickedImage!, fit: BoxFit.cover)),
+                    )
+                  else
+                    LakeAvatar(url: avatarUrl, id: userId, size: 96),
+                  if (isUploadingAvatar)
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                          color: Colors.black38, shape: BoxShape.circle),
+                      child: Center(
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 3)),
+                    ),
+                  Align(
+                    alignment: Alignment.bottomRight,
+                    child: Container(
+                      width: 32, height: 32,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: lakeShadow,
+                      ),
+                      child: const Icon(LucideIcons.camera,
+                          size: 16, color: AppColors.onSurface),
+                    ),
                   ),
-                  child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },

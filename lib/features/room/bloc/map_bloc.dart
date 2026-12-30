@@ -2,13 +2,17 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/nearby_service.dart';
 import '../../../core/services/room_channel_service.dart';
 import '../../../core/trip/trip_cubit.dart';
+import '../../../core/widgets/lake.dart';
 import '../model/pin_state.dart';
 import '../model/room_member_model.dart';
 import '../model/shared_pin_model.dart';
@@ -311,6 +315,7 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     final icon = _iconCache[look] ??= await _buildMarkerBitmap(
       displayName: displayName,
       avatarUrl: avatarUrl,
+      fallback: LakeArt.avatar(userId),
       pinState: pinState,
       isPaused: isPaused,
       isSos: isSos,
@@ -321,7 +326,8 @@ class MapBloc extends Bloc<MapEvent, MapState> {
       markerId: MarkerId(userId),
       position: latLng,
       icon: icon,
-      anchor: const Offset(0.5, 0.85),
+      // The tip of the pointer under the photo marks the position.
+      anchor: const Offset(0.5, 75 / 120),
       zIndexInt: pinState == PinState.self
           ? 3
           : pinState == PinState.sos
@@ -332,40 +338,44 @@ class MapBloc extends Bloc<MapEvent, MapState> {
   }
 
   // ── Ring colour per pin state ─────────────────────────────────────────────
+  // Red is only for SOS. A low battery is amber with a small red dot.
   Color _ringColor(PinState state, bool isPaused, int batteryPct) {
     switch (state) {
       case PinState.self:
-        return const Color(0xFFFF8A65); // orange
+        return AppColors.primary;
       case PinState.sos:
-        return const Color(0xFFC0392B); // red
+        return AppColors.error;
       case PinState.offline:
-        return const Color(0xFF95A5A6); // grey
+        return const Color(0xFF9AA1A9);
       case PinState.other:
-        if (isPaused) return const Color(0xFF7F8C8D); // dark grey
-        if (batteryPct <= 20) return const Color(0xFFC0392B); // red
-        if (batteryPct <= 50) return const Color(0xFFF39C12); // yellow
-        return const Color(0xFF27AE60); // green
+        if (isPaused) return const Color(0xFF6B7280);
+        if (batteryPct <= 20) return const Color(0xFFF39C12);
+        return AppColors.success;
     }
   }
 
   // ── Draw full marker bitmap via dart:ui canvas ────────────────────────────
+  // Photo in a coloured ring, a white pointer, and a white name label.
   Future<BitmapDescriptor> _buildMarkerBitmap({
     required String displayName,
     String? avatarUrl,
+    required String fallback,
     required PinState pinState,
     required bool isPaused,
     required bool isSos,
     required int batteryPct,
   }) async {
-    const double canvasW = 120.0;
+    const double canvasW = 132.0;
+    const double canvasH = 120.0;
     const double avatarR = 28.0;
     const double ringW = 3.5;
     const double avatarCx = canvasW / 2;
     const double avatarCy = avatarR + ringW + 2;
     const double labelPaddingH = 10.0;
-    const double labelPaddingV = 5.0;
+    const double labelH = 34.0;
     const double labelFontSize = 20.0;
-    const double tailH = 10.0;
+    const double tipY = 75.0;
+    const double labelTop = 79.0;
 
     final ring = _ringColor(pinState, isPaused, batteryPct);
 
@@ -374,27 +384,27 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     final tp = TextPainter(
       text: TextSpan(
         text: labelText,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          fontFamily: AppTextStyles.title,
+          color: pinState == PinState.sos ? AppColors.error : AppColors.onSurface,
           fontSize: labelFontSize,
           fontWeight: FontWeight.w700,
-          letterSpacing: 0.3,
+          letterSpacing: -0.4,
         ),
       ),
       textDirection: TextDirection.ltr,
-    )..layout();
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: canvasW - labelPaddingH * 2);
 
     final labelW = tp.width + labelPaddingH * 2;
-    final labelH = tp.height + labelPaddingV * 2;
-    final labelTop = avatarCy + avatarR + ringW + 6;
     final labelLeft = (canvasW - labelW) / 2;
     final labelRect = RRect.fromRectAndRadius(
       Rect.fromLTWH(labelLeft, labelTop, labelW, labelH),
-      const Radius.circular(8),
+      const Radius.circular(10),
     );
-    final canvasH = labelTop + labelH + tailH + 4;
 
-    // ── 2. Resolve avatar image ──────────────────────────────────────────────
+  // ── 2. Resolve avatar image ──────────────────────────────────────────────
     ui.Image? avatarImage;
     if (avatarUrl != null && avatarUrl.isNotEmpty) {
       avatarImage = _avatarCache[avatarUrl];
@@ -412,6 +422,22 @@ class MapBloc extends Bloc<MapEvent, MapState> {
             avatarImage = frame.image;
             _avatarCache[avatarUrl] = avatarImage;
           }
+        } catch (_) {}
+      }
+    }
+    // No photo: one of the illustrated faces of the app.
+    if (avatarImage == null) {
+      avatarImage = _avatarCache[fallback];
+      if (avatarImage == null) {
+        try {
+          final data = await rootBundle.load(fallback);
+          final codec = await ui.instantiateImageCodec(
+            data.buffer.asUint8List(),
+            targetWidth: (avatarR * 2).toInt(),
+            targetHeight: (avatarR * 2).toInt(),
+          );
+          avatarImage = (await codec.getNextFrame()).image;
+          _avatarCache[fallback] = avatarImage;
         } catch (_) {}
       }
     }
@@ -441,22 +467,26 @@ class MapBloc extends Bloc<MapEvent, MapState> {
       );
     }
 
-    // White fill
-    canvas.drawCircle(
-      Offset(avatarCx, avatarCy),
-      avatarR,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.fill,
+    // White pointer under the photo.
+    canvas.drawPath(
+      Path()
+        ..moveTo(avatarCx - 9, avatarCy + avatarR)
+        ..lineTo(avatarCx + 9, avatarCy + avatarR)
+        ..lineTo(avatarCx, tipY)
+        ..close(),
+      Paint()..color = Colors.white,
     );
 
-    // Coloured ring — dashed for offline
+    // White disc with the coloured ring. The ring is dashed for offline.
+    canvas.drawCircle(
+        Offset(avatarCx, avatarCy), avatarR + ringW, Paint()..color = Colors.white);
     if (pinState == PinState.offline) {
-      _drawDashedCircle(canvas, Offset(avatarCx, avatarCy), avatarR, ring, ringW);
+      _drawDashedCircle(
+          canvas, Offset(avatarCx, avatarCy), avatarR + ringW / 2, ring, ringW);
     } else {
       canvas.drawCircle(
         Offset(avatarCx, avatarCy),
-        avatarR,
+        avatarR + ringW / 2,
         Paint()
           ..color = ring
           ..style = PaintingStyle.stroke
@@ -468,7 +498,7 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     canvas.save();
     canvas.clipPath(Path()
       ..addOval(Rect.fromCircle(
-          center: Offset(avatarCx, avatarCy), radius: avatarR - 0.5)));
+          center: Offset(avatarCx, avatarCy), radius: avatarR - 1.5)));
 
     if (pinState == PinState.sos) {
       // SOS: red fill with "!" in white
@@ -493,36 +523,23 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     }
     canvas.restore();
 
-    // Battery indicator bottom-right (only for non-self, non-offline, non-SOS)
+    // Small red dot: battery at 20% or less.
     if (pinState == PinState.other && batteryPct <= 20) {
-      canvas.drawCircle(
-        Offset(avatarCx + avatarR * 0.65, avatarCy - avatarR * 0.65),
-        5,
-        Paint()..color = const Color(0xFFC0392B),
-      );
+      final dot = Offset(avatarCx + avatarR * 0.75, avatarCy - avatarR * 0.75);
+      canvas.drawCircle(dot, 8, Paint()..color = Colors.white);
+      canvas.drawCircle(dot, 5.5, Paint()..color = AppColors.error);
     }
 
-    // Label pill shadow
+    // White name label.
     canvas.drawRRect(
       labelRect.shift(const Offset(0, 2)),
       Paint()
         ..color = Colors.black.withAlpha(40)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
     );
-    // Label pill
-    canvas.drawRRect(labelRect, Paint()..color = ring);
-    // Label text
-    tp.paint(canvas, Offset(labelLeft + labelPaddingH, labelTop + labelPaddingV));
-
-    // Pointer tail
-    canvas.drawPath(
-      Path()
-        ..moveTo(avatarCx - 7, labelTop + labelH)
-        ..lineTo(avatarCx + 7, labelTop + labelH)
-        ..lineTo(avatarCx, labelTop + labelH + tailH)
-        ..close(),
-      Paint()..color = ring,
-    );
+    canvas.drawRRect(labelRect, Paint()..color = Colors.white);
+    tp.paint(canvas,
+        Offset(labelLeft + labelPaddingH, labelTop + (labelH - tp.height) / 2));
 
     // ── 4. Rasterise ────────────────────────────────────────────────────────
     final picture = recorder.endRecording();

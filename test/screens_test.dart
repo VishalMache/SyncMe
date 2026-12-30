@@ -1,6 +1,7 @@
 // Opens the main screens against a pretend server, on a small phone.
 import 'dart:convert';
 import 'dart:io';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -148,12 +149,13 @@ void main() {
 
   setUpAll(() async {
     // The test font is much wider than real fonts and would break every layout.
-    for (final MapEntry(key: family, value: files) in {
-      'Poppins': ['Regular', 'Medium', 'SemiBold', 'Bold'],
-    }.entries) {
+    for (final (family, files) in [
+      ('PlusJakartaSans', ['plus-jakarta-sans-700', 'plus-jakarta-sans-800']),
+      ('Inter', ['inter-400', 'inter-500']),
+    ]) {
       final loader = FontLoader(family);
       for (final file in files) {
-        loader.addFont(rootBundle.load('assets/fonts/$family-$file.ttf'));
+        loader.addFont(rootBundle.load('assets/fonts/$file.ttf'));
       }
       await loader.load();
     }
@@ -231,8 +233,8 @@ void main() {
   }
 
   testWidgets('home', (tester) => show(tester, const HomeScreen(), then: () async {
-        expect(find.text('Hikers'), findsOneWidget);
-        expect(find.textContaining('LIVE: Night walk'), findsOneWidget);
+        expect(find.text('Hikers'), findsNWidgets(2)); // Group tile, and group of the live trip
+        expect(find.textContaining('Live trip'), findsOneWidget);
       }));
 
   testWidgets('lobby of an active room', (tester) =>
@@ -252,7 +254,7 @@ void main() {
       show(tester, const RoomHistoryScreen(roomId: 'room', roomName: 'Night walk'), then: () async {
         expect(find.text('1h 0m'), findsOneWidget);
         expect(find.text('1.1 km'), findsWidgets);
-        await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+        await tester.tap(find.byIcon(LucideIcons.play));
         await tester.pump(const Duration(seconds: 15));
         expect(find.text('0h 30m'), findsOneWidget);
         await tester.pump(const Duration(seconds: 20));

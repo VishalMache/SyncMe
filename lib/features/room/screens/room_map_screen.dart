@@ -1,7 +1,6 @@
 import 'dart:async';
-import 'dart:ui';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +11,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/trip/trip_cubit.dart';
 import '../../../core/trip/trip_engine.dart' show Link;
+import '../../../core/widgets/lake.dart';
 import '../../../core/widgets/network_status_banner.dart';
 import '../../sos/bloc/sos_bloc.dart';
 import '../bloc/map_bloc.dart';
@@ -37,11 +37,12 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   static const _zoom = 15.0;
 
   GoogleMapController? _controller;
-  String? _mapStyle;
   late final MapBloc _map = context.read<MapBloc>();
   late final RoomBloc _rooms = context.read<RoomBloc>();
   late final TripCubit _trip = context.read<TripCubit>();
   bool _opened = false;
+  // Middle of the map: the Pin button drops a pin here.
+  LatLng _center = const LatLng(20, 78);
 
   String get _me => Supabase.instance.client.auth.currentUser?.id ?? '';
 
@@ -52,9 +53,6 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
       ..onMemberTap = _showMember
       ..onPinTap = _showPin;
     _rooms.add(RoomLoadRequested(widget.roomId));
-    rootBundle.loadString('assets/map_style_silver.json').then((style) {
-      if (mounted) setState(() => _mapStyle = style);
-    });
   }
 
   @override
@@ -157,7 +155,9 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
               action: 'Try again',
               onTap: () => _rooms.add(RoomLoadRequested(widget.roomId)),
             ),
-          _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
+          _ => const Scaffold(
+              body: Center(
+                  child: CircularProgressIndicator(color: AppColors.primary))),
         },
       ),
     );
@@ -181,18 +181,22 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                 }
               },
               child: GoogleMap(
-                style: _mapStyle,
                 onMapCreated: (controller) {
                   _controller = controller;
                   final me = _map.state.myLatLng;
                   if (me != null) _moveTo(me);
                 },
                 initialCameraPosition: CameraPosition(
-                  target: _map.state.myLatLng ??
+                  target: _center = _map.state.myLatLng ??
                       state.markers.values.firstOrNull?.position ??
                       const LatLng(20, 78),
                   zoom: _map.state.myLatLng == null ? 4 : _zoom,
                 ),
+                // Keeps the Google logo and the markers clear of the panels.
+                padding: EdgeInsets.only(
+                    top: padding.top + 72,
+                    bottom: padding.bottom + (sharing ? 236 : 176)),
+                onCameraMove: (camera) => _center = camera.target,
                 markers: {...state.markers.values, ...state.pinMarkers.values},
                 myLocationEnabled: sharing,
                 myLocationButtonEnabled: false,
@@ -205,18 +209,14 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
               ),
             ),
           ),
-          const Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(bottom: false, child: NetworkStatusBanner()),
-          ),
           Positioned(
-            top: padding.top + 40,
-            left: 20,
-            right: 20,
+            top: padding.top + 8,
+            left: 16,
+            right: 16,
             child: Column(
               children: [
+                const NetworkStatusBanner(),
+                const SizedBox(height: 4),
                 BlocSelector<MapBloc, MapState, int>(
                   selector: (state) => state.liveCount,
                   builder: (context, count) => _TopBar(
@@ -225,72 +225,28 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                     onBack: () => context.canPop()
                         ? context.pop()
                         : context.go('/home'),
+                    onEnd: room.createdBy == _me ? () => _confirmEnd(room) : null,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 _buildAlerts(room),
               ],
             ),
           ),
           Positioned(
-            bottom: padding.bottom + 20,
-            right: 20,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                BlocSelector<MapBloc, MapState, bool>(
-                  selector: (state) => state.followMyLocation,
-                  builder: (context, following) => _MapControlAction(
-                    label: 'Follow my position',
-                    icon: Icons.my_location_rounded,
-                    isActive: following,
-                    onTap: () => _map.add(const MapCameraFollowToggled()),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _MapControlAction(
-                  label: 'Chat',
-                  icon: Icons.chat_bubble_rounded,
-                  isActive: false,
-                  onTap: () => context.push('/room/${room.id}/chat'),
-                ),
-                const SizedBox(height: 12),
-                SosButtonWidget(room: room),
-                if (sharing) ...[
-                  const SizedBox(height: 12),
-                  Builder(builder: (context) {
-                    final paused = context.select(
-                        (TripCubit trip) => trip.state.trip?.paused ?? false);
-                    return _MapControlAction(
-                      label: paused ? 'Resume sharing' : 'Pause sharing',
-                      icon: paused
-                          ? Icons.play_arrow_rounded
-                          : Icons.pause_rounded,
-                      isActive: paused,
-                      onTap: () => _trip.setPaused(!paused),
-                    );
-                  }),
-                ],
-                if (room.createdBy == _me) ...[
-                  const SizedBox(height: 12),
-                  _MapControlAction(
-                    label: 'End trip for everyone',
-                    icon: Icons.stop_rounded,
-                    isActive: false,
-                    color: AppColors.error,
-                    onTap: () => _confirmEnd(room),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Positioned(
-            bottom: padding.bottom + 20,
-            left: 20,
-            child: _SharingControl(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _Panel(
               sharing: sharing,
+              sos: SosButtonWidget(room: room),
+              onFollow: () => _map.add(const MapCameraFollowToggled()),
+              onPin: () => DropPinSheet.show(context,
+                  position: _center, roomId: room.id),
+              onChat: () => context.push('/room/${room.id}/chat'),
               onStart: () => startSharing(context, room),
               onStop: () => _stopSharing(room),
+              onPause: (paused) => _trip.setPaused(paused),
             ),
           ),
         ],
@@ -362,25 +318,14 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   }
 
   Future<void> _confirmEnd(RoomModel room) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('End trip'),
-        content: const Text(
-            'End this trip for all members? Nobody can restart it.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('End trip'),
-          ),
-        ],
-      ),
+    final confirmed = await lakeConfirm(
+      context,
+      title: 'End trip',
+      text: 'End this trip for all members? Nobody can restart it.',
+      yes: 'End trip',
+      danger: true,
     );
-    if (confirmed == true) _rooms.add(RoomEndRequested(room.id));
+    if (confirmed) _rooms.add(RoomEndRequested(room.id));
   }
 }
 
@@ -392,21 +337,17 @@ class _Message extends StatelessWidget {
       {required this.text, required this.action, required this.onTap});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(text, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(onPressed: onTap, child: Text(action)),
-            ],
-          ),
+  Widget build(BuildContext context) => LakePage(
+        body: LakeState(
+          icon: LucideIcons.map,
+          title: text,
+          action: action,
+          onAction: onTap,
         ),
       );
 }
 
+/// Red line that says who needs help. The user's own SOS also offers a call.
 class _Alert extends StatelessWidget {
   final String text;
   final VoidCallback? onTap;
@@ -414,218 +355,296 @@ class _Alert extends StatelessWidget {
   const _Alert({required this.text, this.onTap, this.onCall});
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Material(
-          color: AppColors.error,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  const Icon(Icons.sos_rounded, color: Colors.white),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(text,
-                        style: const TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.bold)),
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(30),
+          boxShadow: lakeShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Material(
+              color: AppColors.error,
+              borderRadius: BorderRadius.circular(22),
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(22),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                  child: Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    style:
+                        AppTextStyles.labelLarge.copyWith(color: Colors.white),
                   ),
-                  if (onCall != null) ...[
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: onCall,
-                      style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.error),
-                      child: const Text('Call $emergencyNumber'),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
-          ),
+            if (onCall != null) ...[
+              const SizedBox(height: 8),
+              ElevatedButton.icon(
+                style: LakeButtons.quiet,
+                onPressed: onCall,
+                icon: const Icon(LucideIcons.phone, size: 20),
+                label: const Text('Call $emergencyNumber'),
+              ),
+            ],
+          ],
         ),
       );
 }
 
-/// Shows whether this phone shares its location, and switches it.
-class _SharingControl extends StatelessWidget {
-  final bool sharing;
-  final VoidCallback onStart;
-  final VoidCallback onStop;
-  const _SharingControl(
-      {required this.sharing, required this.onStart, required this.onStop});
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (sharing)
-            BlocBuilder<TripCubit, TripState>(
-              builder: (context, state) => _StatusBadge(
-                color: state.link == Link.online && state.trip?.paused != true
-                    ? AppColors.success
-                    : AppColors.warning,
-                text: switch (state) {
-                  TripState(trip: final trip?) when trip.paused => 'Paused',
-                  TripState(link: Link.signedOut) => 'Please sign in again',
-                  TripState(link: Link.offline, :final waiting) =>
-                    'No connection, $waiting points saved',
-                  _ => 'Your group sees you',
-                },
-              ),
-            ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: sharing ? Colors.white : AppColors.primary,
-              foregroundColor: sharing ? AppColors.error : Colors.white,
-            ),
-            onPressed: sharing ? onStop : onStart,
-            icon: Icon(sharing
-                ? Icons.location_off_rounded
-                : Icons.share_location_rounded),
-            label: Text(sharing ? 'Stop sharing' : 'Share my location'),
-          ),
-        ],
-      );
-}
-
+/// Round back button and white pills: trip name, people live, and End.
 class _TopBar extends StatelessWidget {
   final String roomName;
   final int memberCount;
   final VoidCallback onBack;
+  final VoidCallback? onEnd;
 
-  const _TopBar({required this.roomName, required this.memberCount, required this.onBack});
+  const _TopBar({
+    required this.roomName,
+    required this.memberCount,
+    required this.onBack,
+    this.onEnd,
+  });
+
+  Widget _pill(Widget child, {VoidCallback? onTap}) => Container(
+        height: 48,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: lakeShadow,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(24),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Center(widthFactor: 1, child: child),
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.8),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(0.5)),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 5))],
-          ),
+    return Row(
+      children: [
+        LakeRoundButton(
+            icon: LucideIcons.arrowLeft, label: 'Back', onTap: onBack),
+        const SizedBox(width: 8),
+        // The name gets all the room that the other pills leave.
+        Expanded(
           child: Row(
             children: [
-              GestureDetector(
-                onTap: onBack,
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: AppColors.background, shape: BoxShape.circle),
-                  child: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.secondary, size: 16),
-                ),
+              Flexible(
+                child: _pill(Text(roomName,
+                    style: AppTextStyles.labelLarge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis)),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(roomName, style: AppTextStyles.headlineSmall.copyWith(fontSize: 16, fontWeight: FontWeight.w900, color: AppColors.secondary), overflow: TextOverflow.ellipsis),
-                    Row(
-                      children: [
-                        Container(width: 6, height: 6, decoration: const BoxDecoration(color: AppColors.success, shape: BoxShape.circle)),
-                        const SizedBox(width: 6),
-                        Text('LIVE TRIP', style: AppTextStyles.labelSmall.copyWith(color: AppColors.success, fontWeight: FontWeight.w900, fontSize: 9, letterSpacing: 1.0)),
-                      ],
-                    ),
-                  ],
-                ),
+              const SizedBox(width: 8),
+              Semantics(
+                label: 'Live trip, $memberCount people share their location',
+                excludeSemantics: true,
+                child: _pill(Text('LIVE · $memberCount',
+                    style: AppTextStyles.labelLarge)),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(color: AppColors.secondary, borderRadius: BorderRadius.circular(16)),
-                child: Row(
-                  children: [
-                    const Icon(Icons.people_rounded, color: Colors.white, size: 12),
-                    const SizedBox(width: 6),
-                    Text('$memberCount', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                  ],
-                ),
-              ),
+              const SizedBox(width: 8),
             ],
           ),
+        ),
+        if (onEnd != null)
+          Tooltip(
+            message: 'End trip for everyone',
+            child: _pill(
+              Text('End',
+                  style:
+                      AppTextStyles.labelLarge.copyWith(color: AppColors.error)),
+              onTap: onEnd,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// White panel at the bottom: map actions, SOS, and the sharing switch.
+class _Panel extends StatelessWidget {
+  final bool sharing;
+  final Widget sos;
+  final VoidCallback onFollow;
+  final VoidCallback onPin;
+  final VoidCallback onChat;
+  final VoidCallback onStart;
+  final VoidCallback onStop;
+  final ValueChanged<bool> onPause;
+  const _Panel({
+    required this.sharing,
+    required this.sos,
+    required this.onFollow,
+    required this.onPin,
+    required this.onChat,
+    required this.onStart,
+    required this.onStop,
+    required this.onPause,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        boxShadow: lakeShadow,
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                BlocSelector<MapBloc, MapState, bool>(
+                  selector: (state) => state.followMyLocation,
+                  builder: (context, following) => _Action(
+                    icon: LucideIcons.locateFixed,
+                    label: 'Follow',
+                    hint: 'Follow my position',
+                    active: following,
+                    onTap: onFollow,
+                  ),
+                ),
+                _Action(
+                    icon: LucideIcons.mapPin,
+                    label: 'Pin',
+                    hint: 'Drop a pin',
+                    onTap: onPin),
+                _Action(
+                    icon: LucideIcons.messageCircle,
+                    label: 'Chat',
+                    hint: 'Chat',
+                    onTap: onChat),
+                const Spacer(),
+                sos,
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (!sharing)
+              ElevatedButton.icon(
+                onPressed: onStart,
+                icon: const Icon(LucideIcons.navigation, size: 20),
+                label: const Text('Share my location'),
+              )
+            else
+              BlocBuilder<TripCubit, TripState>(
+                builder: (context, state) {
+                  final paused = state.trip?.paused ?? false;
+                  // Says the truth when positions do not reach the group.
+                  final problem = switch (state) {
+                    TripState(link: Link.signedOut) => 'Please sign in again',
+                    TripState(link: Link.offline, :final waiting) =>
+                      'No connection, $waiting points saved',
+                    _ => null,
+                  };
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (problem != null)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF0C2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(problem, style: AppTextStyles.bodyLarge),
+                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              paused
+                                  ? 'Paused'
+                                  : problem == null
+                                      ? 'Your group sees you'
+                                      : 'Saved on this phone',
+                              style: AppTextStyles.headlineMedium,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => onPause(!paused),
+                            style: TextButton.styleFrom(
+                                minimumSize: const Size(64, 48)),
+                            child: Text(paused ? 'Resume' : 'Pause'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ElevatedButton.icon(
+                        style: LakeButtons.quiet,
+                        onPressed: onStop,
+                        icon: const Icon(LucideIcons.circleStop, size: 20),
+                        label: const Text('Stop sharing'),
+                      ),
+                    ],
+                  );
+                },
+              ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _MapControlAction extends StatelessWidget {
-  final String label;
+/// Icon with a word below it.
+class _Action extends StatelessWidget {
   final IconData icon;
-  final bool isActive;
+  final String label;
+  final String hint;
+  final bool active;
   final VoidCallback onTap;
-  final Color? color;
-
-  const _MapControlAction({required this.label, required this.icon, required this.isActive, required this.onTap, this.color});
+  const _Action({
+    required this.icon,
+    required this.label,
+    required this.hint,
+    this.active = false,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final color = active ? AppColors.tintText : AppColors.onSurface;
     return Semantics(
       button: true,
-      label: label,
-      child: GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
+      label: hint,
+      excludeSemantics: true,
+      child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Container(
-            width: 48, height: 48,
-            decoration: BoxDecoration(
-              color: isActive ? (color ?? AppColors.primary) : Colors.white.withOpacity(0.9),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
-              border: Border.all(color: Colors.white.withOpacity(0.3)),
-            ),
-            child: Icon(icon, color: isActive ? Colors.white : (color ?? AppColors.secondary), size: 22),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 68, minHeight: 60),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 24),
+              const SizedBox(height: 4),
+              Text(label,
+                  style: AppTextStyles.labelLarge.copyWith(color: color)),
+            ],
           ),
         ),
-      ),
-    ));
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  final Color color;
-  final String text;
-  const _StatusBadge({required this.color, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width - 140),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.secondary,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.radar_rounded, color: color, size: 18),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(text,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13)),
-          ),
-        ],
       ),
     );
   }

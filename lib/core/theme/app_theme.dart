@@ -7,7 +7,7 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
-      fontFamily: 'Poppins',
+      fontFamily: AppTextStyles.text,
       scaffoldBackgroundColor: AppColors.background,
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
@@ -15,42 +15,43 @@ class AppTheme {
         tertiary: AppColors.accent,
         surface: AppColors.surface,
         error: AppColors.error,
-        onPrimary: AppColors.surface,
+        onPrimary: AppColors.onSurface,
         onSecondary: AppColors.surface,
         onSurface: AppColors.onSurface,
         onError: AppColors.surface,
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.secondary,
-        foregroundColor: AppColors.surface,
+      appBarTheme: AppBarTheme(
+        backgroundColor: AppColors.background,
+        foregroundColor: AppColors.onSurface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        centerTitle: false,
-        titleTextStyle: TextStyle(
-          fontFamily: 'Poppins',
-          fontWeight: FontWeight.w600,
-          fontSize: 20,
-          color: AppColors.surface,
-        ),
+        centerTitle: true,
+        titleTextStyle: AppTextStyles.headlineMedium,
       ),
+      // Coral with dark text: readable in sunlight.
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.surface,
-          minimumSize: const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: AppRadii.borderXL,
-          ),
+          foregroundColor: AppColors.onSurface,
+          elevation: 0,
+          minimumSize: const Size(double.infinity, 54),
+          shape: const StadiumBorder(),
           textStyle: AppTextStyles.labelLarge,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.secondary,
-          minimumSize: const Size(double.infinity, 52),
-          side: const BorderSide(color: AppColors.secondary, width: 1.5),
-          shape: RoundedRectangleBorder(
-            borderRadius: AppRadii.borderXL,
-          ),
+          foregroundColor: AppColors.onSurface,
+          backgroundColor: AppColors.surface,
+          minimumSize: const Size(double.infinity, 54),
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
+          textStyle: AppTextStyles.labelLarge,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.tintText,
           textStyle: AppTextStyles.labelLarge,
         ),
       ),
@@ -58,35 +59,54 @@ class AppTheme {
         filled: true,
         fillColor: AppColors.surface,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
+          horizontal: 18,
+          vertical: 16,
         ),
         border: OutlineInputBorder(
-          borderRadius: AppRadii.borderS,
-          borderSide: const BorderSide(color: AppColors.border),
+          borderRadius: AppRadii.borderInput,
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: AppRadii.borderS,
+          borderRadius: AppRadii.borderInput,
           borderSide: const BorderSide(color: AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadii.borderS,
-          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+          borderRadius: AppRadii.borderInput,
+          borderSide: const BorderSide(color: AppColors.onSurface, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: AppRadii.borderS,
-          borderSide: const BorderSide(color: AppColors.error, width: 2),
+          borderRadius: AppRadii.borderInput,
+          borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: AppRadii.borderInput,
+          borderSide: const BorderSide(color: AppColors.error, width: 1.5),
         ),
         labelStyle: AppTextStyles.bodyMedium,
         hintStyle: AppTextStyles.bodyMedium.copyWith(
           color: AppColors.onSurfaceMuted,
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+        titleTextStyle: AppTextStyles.headlineMedium,
+        contentTextStyle:
+            AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        ),
+      ),
 cardTheme: CardThemeData(
   color: AppColors.surface,
-  elevation: 2,
+  elevation: 0,
   shape: RoundedRectangleBorder(
-    borderRadius: AppRadii.borderM,
+    borderRadius: AppRadii.borderRow,
   ),
   margin: const EdgeInsets.symmetric(vertical: 4),
 ),
@@ -103,7 +123,7 @@ cardTheme: CardThemeData(
           color: AppColors.surface,
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: AppRadii.borderS,
+          borderRadius: AppRadii.borderRow,
         ),
         behavior: SnackBarBehavior.floating,
       ),

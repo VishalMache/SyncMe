@@ -1,6 +1,10 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import '../services/connectivity_service.dart';
+import 'lake.dart';
+import 'network_status_banner.dart';
 
+/// Puts a small notice at the top of every screen while there is no internet.
 class OfflineBanner extends StatelessWidget {
   final ConnectivityService connectivityService;
   final Widget child;
@@ -23,31 +27,23 @@ class OfflineBanner extends StatelessWidget {
             child,
             if (!isOnline)
               Positioned(
-                top: MediaQuery.of(context).padding.top,
-                left: 0,
-                right: 0,
-                child: Material(
-                  color: Colors.transparent,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 8, horizontal: 16),
-                    color: const Color(0xFFC0392B),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.wifi_off_rounded,
-                            color: Colors.white, size: 16),
-                        SizedBox(width: 8),
-                        Text(
-                          'No internet connection',
-                          style: TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
+                top: MediaQuery.of(context).padding.top + 4,
+                left: 20,
+                right: 20,
+                // Taps go through to the buttons under the notice.
+                child: const IgnorePointer(
+                  child: Center(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.all(Radius.circular(12)),
+                          boxShadow: lakeShadow,
                         ),
-                      ],
+                        child: LakeNotice(
+                            icon: LucideIcons.wifiOff,
+                            text: 'No internet connection'),
+                      ),
                     ),
                   ),
                 ),

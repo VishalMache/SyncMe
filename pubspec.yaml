@@ -70,6 +70,7 @@ dependencies:
   crypto: ^3.0.3
   shared_preferences: ^2.3.0
   nearby_connections: ^4.3.0
+  lucide_icons_flutter: ^4.0.5
 
 dev_dependencies:
   google_maps_flutter_platform_interface: any # Pretend map in tests
@@ -88,21 +89,24 @@ flutter:
   assets:
     - assets/fonts/
     - assets/images/
+    - assets/illustrations/
     - assets/map_style_silver.json
     - PRIVACY_POLICY.md
     - TERMS_OF_SERVICE.md
 
   fonts:
-    - family: Poppins
+    - family: PlusJakartaSans
       fonts:
-        - asset: assets/fonts/Poppins-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/Poppins-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Poppins-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/Poppins-Bold.ttf
+        - asset: assets/fonts/plus-jakarta-sans-700.ttf
           weight: 700
+        - asset: assets/fonts/plus-jakarta-sans-800.ttf
+          weight: 800
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter-400.ttf
+          weight: 400
+        - asset: assets/fonts/inter-500.ttf
+          weight: 500
 
 flutter_launcher_icons:
   android: true

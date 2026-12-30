@@ -1,4 +1,5 @@
 // lib/features/room/screens/room_lobby_screen.dart
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -10,7 +11,7 @@ import '../model/room_member_model.dart';
 import '../model/room_model.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/trip/trip_cubit.dart';
-import '../../../core/widgets/shimmer_loading.dart';
+import '../../../core/widgets/lake.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 
@@ -44,25 +45,36 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
   void _shareRoom(String code) {
     final link = 'com.syncme.app://join/room/$code';
     Share.share(
-      'Join my live SyncMe trip!\n\nRoom Code: $code\nLink: $link',
+      'Join my live SyncMe trip!\n\nTrip Code: $code\nLink: $link',
       subject: 'SyncMe trip invite',
     );
   }
 
   Future<bool> _confirm(String title, String text, String yes) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(text),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+      await showLakeSheet<bool>(
+        context,
+        builder: (sheet) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, style: AppTextStyles.displayMedium),
+            const SizedBox(height: 8),
+            Text(text,
+                style: AppTextStyles.bodyLarge
+                    .copyWith(color: AppColors.onSurfaceMuted)),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              style: LakeButtons.danger,
+              onPressed: () => Navigator.pop(sheet, true),
+              child: Text(yes),
             ),
+            const SizedBox(height: 4),
             TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(yes, style: const TextStyle(color: AppColors.error)),
+              onPressed: () => Navigator.pop(sheet, false),
+              style: TextButton.styleFrom(
+                  foregroundColor: AppColors.onSurface,
+                  minimumSize: const Size.fromHeight(48)),
+              child: const Text('Cancel'),
             ),
           ],
         ),
@@ -96,7 +108,7 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(state.message),
-              backgroundColor: const Color(0xFFC0392B),
+              backgroundColor: AppColors.error,
             ),
           );
         }
@@ -105,25 +117,18 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
         buildWhen: (_, state) => state is! RoomLeftState,
         builder: (context, state) {
           if (state is RoomLoading || state is RoomInitial) {
-            return Scaffold(
-              backgroundColor: AppColors.background,
-              appBar: AppBar(
-                backgroundColor: AppColors.secondary,
-                foregroundColor: Colors.white,
-              ),
-              body: ShimmerLoading.cardWithList(),
+            return const _LobbyPage(
+              body: Center(
+                  child: CircularProgressIndicator(color: AppColors.primary)),
             );
           }
           if (state is RoomError) {
-            return Scaffold(
-              backgroundColor: AppColors.background,
-              appBar: AppBar(
-                backgroundColor: AppColors.secondary,
-                foregroundColor: Colors.white,
-              ),
-              body: ErrorStateWidget(
-                message: state.message,
-                onRetry: () => _roomBloc.add(RoomLoadRequested(widget.roomId)),
+            return _LobbyPage(
+              body: LakeState(
+                icon: LucideIcons.cloudOff,
+                title: state.message,
+                action: 'Retry',
+                onAction: () => _roomBloc.add(RoomLoadRequested(widget.roomId)),
               ),
             );
           }
@@ -153,21 +158,48 @@ class _RoomLobbyScreenState extends State<RoomLobbyScreen> {
               },
             );
           }
-          return Scaffold(
-            appBar: AppBar(),
+          return _LobbyPage(
             body: Center(
-              child: FilledButton(
-                onPressed: () => state is RoomEnded
-                    ? _openHistory(state.room)
-                    : _roomBloc.add(RoomLoadRequested(widget.roomId)),
-                child: Text(state is RoomEnded
-                    ? 'This trip has ended. See the route'
-                    : 'Open trip'),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: ElevatedButton(
+                  onPressed: () => state is RoomEnded
+                      ? _openHistory(state.room)
+                      : _roomBloc.add(RoomLoadRequested(widget.roomId)),
+                  child: Text(state is RoomEnded
+                      ? 'This trip has ended. See the route'
+                      : 'Open trip'),
+                ),
               ),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+/// The lobby page frame. Its back button goes home when there is no page
+/// to go back to (for example after opening an invite link).
+class _LobbyPage extends StatelessWidget {
+  final Widget body;
+  const _LobbyPage({required this.body});
+
+  @override
+  Widget build(BuildContext context) {
+    return LakePage(
+      title: 'Trip lobby',
+      showBack: false,
+      trailing: Row(
+        children: [
+          LakeRoundButton(
+            icon: LucideIcons.arrowLeft,
+            label: 'Back',
+            onTap: () => context.canPop() ? context.pop() : context.go('/home'),
+          ),
+        ],
+      ),
+      body: body,
     );
   }
 }
@@ -199,210 +231,89 @@ class _LobbyBody extends StatelessWidget {
     required this.onHistory,
   });
 
-  Color get _statusColor {
-    switch (room.status) {
-      case 'active': return const Color(0xFF27AE60);
-      case 'ended': return const Color(0xFFC0392B);
-      default: return const Color(0xFFFF8A65);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final isMember = members.any((m) => m.userId == currentUid);
     final isEnded = room.status == RoomStatus.ended;
     final isActive = room.status == RoomStatus.active && isMember;
+    final muted =
+        AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted);
+    final red = TextButton.styleFrom(
+        foregroundColor: AppColors.error,
+        minimumSize: const Size.fromHeight(48));
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
-            child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
-          ),
-          onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
-        ),
-        actions: [
-          if (!isCreator && isMember && !isEnded)
-            IconButton(
-              icon: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
-                child: const Icon(Icons.exit_to_app_rounded, color: Colors.white, size: 18),
-              ),
-              onPressed: onLeave,
-              tooltip: 'Leave trip',
-            ),
-          if (isCreator && room.status != 'ended')
-            IconButton(
-              icon: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
-                child: const Icon(Icons.stop_circle_outlined, color: Colors.white, size: 18),
-              ),
-              onPressed: onEnd,
-              tooltip: 'End trip',
-            ),
-            const SizedBox(width: 8),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isCreator && room.status == 'pending')
-                GestureDetector(
-                  onTap: onStart,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [Color(0xFFFF8A65), Color(0xFFFF6E40)]),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [BoxShadow(color: const Color(0xFFFF8A65).withOpacity(0.4), blurRadius: 20, offset: const Offset(0, 10))],
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.play_arrow_rounded, color: Colors.white, size: 24),
-                        SizedBox(width: 12),
-                        Text('Start Live Tracking', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.5)),
-                      ],
-                    ),
-                  ),
-                ),
-              if (isEnded || !isMember)
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-                    onPressed: isEnded ? onHistory : onJoin,
-                    child: Text(isEnded ? 'See the route' : 'Join trip'),
-                  ),
-                )
-              else if (room.status == RoomStatus.pending && !isCreator)
-                Text('The trip starts when the creator starts it.',
-                    style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)),
-              if (isActive)
-                GestureDetector(
-                  onTap: () => context.push('/room/${room.id}/map'),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [Color(0xFF27AE60), Color(0xFF2ecc71)]),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [BoxShadow(color: const Color(0xFF27AE60).withOpacity(0.4), blurRadius: 20, offset: const Offset(0, 10))],
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 12, height: 12,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.white, blurRadius: 10)]),
-                        ),
-                        const SizedBox(width: 12),
-                        const Text('Open Live Map', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.5)),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return _LobbyPage(
       body: RefreshIndicator(
-        onRefresh: () async => context.read<RoomBloc>().add(RoomLoadRequested(room.id)),
-        child: CustomScrollView(
-          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-          slivers: [
-            _buildHeader(),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (room.roomCode != null) ...[
-                      _buildCodeCard(),
-                      const SizedBox(height: 32),
-                    ],
-                    Row(
-                      children: [
-                        Text('MEMBERS', style: AppTextStyles.labelSmall.copyWith(color: AppColors.secondary.withOpacity(0.5), fontWeight: FontWeight.w900, letterSpacing: 2.0)),
-                        const SizedBox(width: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.15), borderRadius: BorderRadius.circular(999)),
-                          child: Text('${members.length}', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    if (members.isEmpty)
-                      Center(child: Text('Waiting for members to join...', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted)))
-                    else
-                      ...members.map((m) => _MemberTile(
-                            member: m,
-                            isCurrentUser: m.userId == currentUid,
-                            isCreator: m.userId == room.createdBy,
-                          )),
-                    const SizedBox(height: 40),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return SliverToBoxAdapter(
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(24, 70, 24, 30),
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF2C3E50), Color(0xFF1A252F)],
-          ),
-          borderRadius: BorderRadius.only(bottomLeft: Radius.circular(40), bottomRight: Radius.circular(40)),
-        ),
-        child: Column(
+        onRefresh: () async =>
+            context.read<RoomBloc>().add(RoomLoadRequested(room.id)),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.05),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withOpacity(0.1)),
-              ),
-              child: const Icon(Icons.explore_rounded, color: AppColors.primary, size: 36),
-            ),
-            const SizedBox(height: 24),
-            Text(room.name, style: AppTextStyles.headlineMedium.copyWith(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 28), textAlign: TextAlign.center),
+            Text(room.name,
+                style: AppTextStyles.displayLarge,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis),
             if (room.description != null && room.description!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(room.description!, style: AppTextStyles.bodyMedium.copyWith(color: Colors.white.withOpacity(0.7)), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 4),
+              Text(room.description!,
+                  style: muted, maxLines: 2, overflow: TextOverflow.ellipsis),
             ],
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: _statusColor.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _statusColor.withOpacity(0.5)),
+            const SizedBox(height: 12),
+            LakeLabel(isEnded
+                ? 'Ended'
+                : room.status == RoomStatus.active
+                    ? 'Live'
+                    : 'Not started'),
+            const SizedBox(height: 4),
+            if (room.roomCode != null) ...[
+              _buildCodeCard(),
+              const SizedBox(height: 16),
+            ],
+            if (isCreator && room.status == 'pending')
+              ElevatedButton.icon(
+                onPressed: onStart,
+                icon: const Icon(LucideIcons.play, size: 20),
+                label: const Text('Start Live Tracking'),
               ),
-              child: Text(room.status.toUpperCase(), style: TextStyle(color: _statusColor, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 1.5)),
-            ),
+            if (isEnded || !isMember)
+              ElevatedButton(
+                onPressed: isEnded ? onHistory : onJoin,
+                child: Text(isEnded ? 'See the route' : 'Join trip'),
+              )
+            else if (room.status == RoomStatus.pending && !isCreator)
+              Text('The trip starts when the creator starts it.', style: muted),
+            if (isActive)
+              ElevatedButton.icon(
+                onPressed: () => context.push('/room/${room.id}/map'),
+                icon: const Icon(LucideIcons.map, size: 20),
+                label: const Text('Open Live Map'),
+              ),
+            const SizedBox(height: 24),
+            LakeLabel('Members (${members.length})'),
+            if (members.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text('Waiting for members to join...', style: muted),
+              )
+            else
+              ...members.map((m) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _MemberTile(
+                      member: m,
+                      isCurrentUser: m.userId == currentUid,
+                      isCreator: m.userId == room.createdBy,
+                    ),
+                  )),
+            const SizedBox(height: 8),
+            if (!isCreator && isMember && !isEnded)
+              TextButton(
+                  onPressed: onLeave,
+                  style: red,
+                  child: const Text('Leave trip')),
+            if (isCreator && room.status != 'ended')
+              TextButton(
+                  onPressed: onEnd, style: red, child: const Text('End trip')),
           ],
         ),
       ),
@@ -410,72 +321,36 @@ class _LobbyBody extends StatelessWidget {
   }
 
   Widget _buildCodeCard() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 20, offset: const Offset(0, 10))],
-      ),
+    final plain = TextButton.styleFrom(foregroundColor: AppColors.onSurface);
+    return LakeCard(
+      padding: const EdgeInsets.fromLTRB(20, 20, 8, 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('TRIP CODE', style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted, fontWeight: FontWeight.w900, letterSpacing: 2.0)),
-          const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () => onCopyCode(room.roomCode!),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.05),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.primary.withOpacity(0.2), style: BorderStyle.solid),
-              ),
-              child: Text(
-                room.roomCode!,
-                style: AppTextStyles.displayMedium.copyWith(color: AppColors.primary, fontWeight: FontWeight.w900, letterSpacing: 8.0, fontFamily: 'Courier New'),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
+          const LakeLabel('Trip code'),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _ActionChip(icon: Icons.copy_rounded, label: 'Copy', onTap: () => onCopyCode(room.roomCode!)),
-              const SizedBox(width: 16),
-              _ActionChip(icon: Icons.share_rounded, label: 'Share', onTap: () => onShareCode(room.roomCode!)),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(room.roomCode!,
+                      style: AppTextStyles.displayMedium),
+                ),
+              ),
+              TextButton(
+                onPressed: () => onCopyCode(room.roomCode!),
+                style: plain,
+                child: const Text('Copy'),
+              ),
+              TextButton(
+                onPressed: () => onShareCode(room.roomCode!),
+                style: plain,
+                child: const Text('Share'),
+              ),
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ActionChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _ActionChip({required this.icon, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: AppColors.secondary),
-            const SizedBox(width: 8),
-            Text(label, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.secondary)),
-          ],
-        ),
       ),
     );
   }
@@ -494,57 +369,15 @@ class _MemberTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
-        border: isCurrentUser
-            ? Border.all(color: AppColors.primary.withOpacity(0.5), width: 1.5)
-            : Border.all(color: Colors.transparent),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: AppColors.primary.withOpacity(0.1),
-            backgroundImage: member.avatarUrl != null ? NetworkImage(member.avatarUrl!) : null,
-            child: member.avatarUrl == null
-                ? Text(
-                    (member.displayName?.trim().isNotEmpty == true ? member.displayName!.trim() : 'M').characters.first.toUpperCase(),
-                    style: AppTextStyles.headlineSmall.copyWith(color: AppColors.primary, fontWeight: FontWeight.w900),
-                  )
-                : null,
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  (member.displayName == null || member.displayName!.isEmpty || member.displayName == 'Unknown') ? 'Member' : member.displayName!,
-                  style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w800, color: AppColors.secondary),
-                ),
-                if (isCurrentUser) ...[
-                  const SizedBox(height: 2),
-                  Text('You', style: AppTextStyles.labelSmall.copyWith(color: AppColors.onSurfaceMuted)),
-                ]
-              ],
-            ),
-          ),
-          if (isCreator)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text('CREATOR', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: 1.0)),
-            ),
-        ],
-      ),
+    return LakeRow(
+      leading: LakeAvatar(url: member.avatarUrl, id: member.userId, size: 48),
+      title: (member.displayName == null ||
+              member.displayName!.isEmpty ||
+              member.displayName == 'Unknown')
+          ? 'Member'
+          : member.displayName!,
+      subtitle: [isCreator ? 'Creator' : 'Member', if (isCurrentUser) 'You']
+          .join(' · '),
     );
   }
 }

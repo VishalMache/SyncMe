@@ -2,31 +2,37 @@ import 'package:flutter/material.dart';
 
 class AppColors {
   // Primary palette
-  static const Color primary = Color(0xFFFF8A65);
-  static const Color secondary = Color(0xFF2C3E50);
+  static const Color primary = Color(0xFFFC794A);
+  static const Color secondary = Color(0xFF18191B);
   static const Color accent = Color(0xFF5D8AA8);
 
   // Backgrounds
-  static const Color background = Color(0xFFE0F2F1);
+  static const Color background = Color(0xFFF7F8FA);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceVariant = Color(0xFFF8F9FA);
+  static const Color surfaceVariant = Color(0xFFF7F8FA);
 
   // Text
-  static const Color onSurface = Color(0xFF1A1A1A);
-  static const Color onSurfaceMuted = Color(0xFF7F8C8D);
+  static const Color onSurface = Color(0xFF18191B);
+  static const Color onSurfaceMuted = Color(0xFF595F66);
 
   // Border
-  static const Color border = Color(0xFFDDDDDD);
+  static const Color border = Color(0xFFE4E7EB);
 
   // Status
-  static const Color success = Color(0xFF27AE60);
-  static const Color error = Color(0xFFC0392B);
+  static const Color success = Color(0xFF12623A);
+  static const Color error = Color(0xFFC32024);
   static const Color warning = Color(0xFFE67E22);
   static const Color info = Color(0xFF2980B9);
 
   // Special
   static const Color darkSurface = Color(0xFF37474F);
-  static const Color sosActive = Color(0xFFFF5252);
+  static const Color sosActive = Color(0xFFC32024);
+
+  // Lake design kit
+  static const Color tint = Color(0xFFFFE6D9); // Active tab, icon tiles
+  static const Color tintText = Color(0xFFAB3404); // Text and icons on tint
+  static const Color row = Color(0xFFF1F3F5); // List rows on a white sheet
+  static const Color location = Color(0xFF0F82FC); // Your own position
 
   // Route polyline colors (map)
   static const Color route1 = Color(0xFF2196F3);

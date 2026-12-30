@@ -1,8 +1,41 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../constants/app_colors.dart';
+import '../constants/app_text_styles.dart';
 import '../services/connectivity_service.dart';
 import '../services/nearby_service.dart';
 
+/// Soft yellow box with an icon and one line about the connection.
+class LakeNotice extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const LakeNotice({super.key, required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFEDB4),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: AppColors.onSurface, size: 18),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(text,
+                  style: AppTextStyles.bodyMedium,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
+      );
+}
+
+/// Tells the user when the signal is poor or gone. Shows nothing when it is good.
 class NetworkStatusBanner extends StatelessWidget {
   const NetworkStatusBanner({super.key});
 
@@ -15,91 +48,37 @@ class NetworkStatusBanner extends StatelessWidget {
       stream: qualityService.onQualityChanged,
       initialData: qualityService.currentQuality,
       builder: (context, snapshot) {
-        final quality = snapshot.data ?? NetworkQuality.offline;
-        
-        Color bgColor;
-        String text;
-        IconData icon;
-
-        switch (quality) {
+        switch (snapshot.data ?? NetworkQuality.offline) {
           case NetworkQuality.good:
-            return const SizedBox.shrink(); // Hide if good
+            return const SizedBox.shrink();
           case NetworkQuality.poor:
-            bgColor = Colors.orange;
-            text = 'POOR SIGNAL — Syncing may be slow';
-            icon = Icons.signal_cellular_connected_no_internet_4_bar;
-            break;
-          case NetworkQuality.offline:
-            bgColor = Colors.red;
-            text = 'OFFLINE — Tracking locally';
-            icon = Icons.cloud_off;
-            break;
-        }
-
-        if (quality != NetworkQuality.offline) {
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            width: double.infinity,
-            color: bgColor,
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: Colors.white, size: 14),
-                const SizedBox(width: 8),
-                Text(
-                  text,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-
-        // When offline, we check nearby peer count
-        return StreamBuilder<int>(
-          stream: nearbyService.peerCountUpdates,
-          initialData: nearbyService.connectedPeerCount,
-          builder: (context, peerSnapshot) {
-            final peers = peerSnapshot.data ?? 0;
-            
-            if (peers > 0) {
-              bgColor = Colors.blue;
-              text = 'OFFLINE — $peers peer${peers > 1 ? 's' : ''} nearby';
-              icon = Icons.bluetooth_connected;
-            } else {
-              bgColor = Colors.red;
-              text = 'OFFLINE — Your route is saved on this phone';
-              icon = Icons.bluetooth_searching;
-            }
-
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
+            return const SizedBox(
               width: double.infinity,
-              color: bgColor,
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, color: Colors.white, size: 14),
-                  const SizedBox(width: 8),
-                  Text(
-                    text,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
+              child: LakeNotice(
+                  icon: LucideIcons.signalLow,
+                  text: 'POOR SIGNAL — Syncing may be slow'),
             );
-          },
-        );
+          case NetworkQuality.offline:
+            // Offline: say if other phones are near over Bluetooth.
+            return StreamBuilder<int>(
+              stream: nearbyService.peerCountUpdates,
+              initialData: nearbyService.connectedPeerCount,
+              builder: (context, peerSnapshot) {
+                final peers = peerSnapshot.data ?? 0;
+                return SizedBox(
+                  width: double.infinity,
+                  child: peers > 0
+                      ? LakeNotice(
+                          icon: LucideIcons.bluetoothConnected,
+                          text:
+                              'OFFLINE — $peers peer${peers > 1 ? 's' : ''} nearby')
+                      : const LakeNotice(
+                          icon: LucideIcons.bluetoothSearching,
+                          text: 'OFFLINE — Your route is saved on this phone'),
+                );
+              },
+            );
+        }
       },
     );
   }

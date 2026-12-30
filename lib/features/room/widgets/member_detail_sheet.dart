@@ -1,7 +1,11 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
+import '../../../core/widgets/lake.dart';
 import '../model/pin_state.dart';
 import '../model/room_member_model.dart';
 
@@ -25,9 +29,8 @@ class MemberDetailSheet extends StatelessWidget {
     required Map<String, dynamic> payload,
     required LatLng? myLatLng,
   }) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
+    showLakeSheet<void>(
+      context,
       builder: (_) => MemberDetailSheet(
         member: member,
         payload: payload,
@@ -43,6 +46,8 @@ class MemberDetailSheet extends StatelessWidget {
     return 'Member';
   }
 
+  String? get _userId => member?.userId ?? payload['user_id']?.toString();
+
   String? get _avatarUrl => member?.avatarUrl ?? payload['avatar_url']?.toString();
 
   int? get _batteryPct => (payload['battery_pct'] as num?)?.toInt();
@@ -56,11 +61,11 @@ class MemberDetailSheet extends StatelessWidget {
         currentUid: '', // show full info regardless of self
       );
 
-  String _distanceLabel() {
-    if (myLatLng == null) return '—';
+  String? _distanceLabel() {
+    if (myLatLng == null) return null;
     final lat = (payload['latitude'] as num?)?.toDouble();
     final lng = (payload['longitude'] as num?)?.toDouble();
-    if (lat == null || lng == null) return '—';
+    if (lat == null || lng == null) return null;
     final metres = Geolocator.distanceBetween(
       myLatLng!.latitude,
       myLatLng!.longitude,
@@ -84,20 +89,6 @@ class MemberDetailSheet extends StatelessWidget {
     }
   }
 
-  Color _statusColor() {
-    if (_isSos) return const Color(0xFFC0392B);
-    if (_isPaused) return const Color(0xFF7F8C8D);
-    if (_pinState == PinState.offline) return const Color(0xFF95A5A6);
-    return const Color(0xFF27AE60);
-  }
-
-  Color _batteryColor() {
-    final level = _batteryPct ?? 100;
-    if (level <= 20) return const Color(0xFFC0392B);
-    if (level <= 50) return const Color(0xFFF39C12);
-    return const Color(0xFF27AE60);
-  }
-
   Future<void> _call() async {
     final phone = member?.phone;
     if (phone == null || phone.isEmpty) return;
@@ -109,216 +100,52 @@ class MemberDetailSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(25),
-            blurRadius: 20,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // drag handle
-          Container(
-            margin: const EdgeInsets.only(top: 10),
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              children: [
-                // ── Avatar + name row ─────────────────────────────────────
-                Row(
-                  children: [
-                    _Avatar(url: _avatarUrl, name: _displayName, size: 56),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _displayName,
-                            style: const TextStyle(
-                              fontFamily: 'Poppins',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF2C3E50),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          // Status badge
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: _statusColor().withAlpha(25),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              _statusLabel(),
-                              style: TextStyle(
-                                fontFamily: 'Poppins',
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: _statusColor(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                const Divider(height: 1),
-                const SizedBox(height: 16),
+    final hasPhone = member?.phone != null && member!.phone!.isNotEmpty;
+    // Only the facts we really have go in the status line.
+    final status = [
+      _statusLabel(),
+      ?_distanceLabel(),
+      if (_batteryPct != null) '$_batteryPct% battery',
+    ].join(' · ');
 
-                // ── Stats row ─────────────────────────────────────────────
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _Stat(
-                      icon: Icons.place_rounded,
-                      iconColor: const Color(0xFFFF8A65),
-                      label: _distanceLabel(),
-                      sublabel: 'Distance',
-                    ),
-                    _StatDivider(),
-                    _Stat(
-                      icon: Icons.battery_std_rounded,
-                      iconColor: _batteryColor(),
-                      label: _batteryPct == null ? '—' : '$_batteryPct%',
-                      sublabel: 'Battery',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // ── Call button ───────────────────────────────────────────
-                if (member?.phone != null && member!.phone!.isNotEmpty)
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton.icon(
-                      onPressed: _call,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF27AE60),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: const Icon(Icons.phone_rounded, size: 20),
-                      label: Text(
-                        'Call ${_displayName.split(' ').first}',
-                        style: const TextStyle(
-                          fontFamily: 'Poppins',
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Sub-widgets ───────────────────────────────────────────────────────────────
-
-class _Avatar extends StatelessWidget {
-  final String? url;
-  final String name;
-  final double size;
-
-  const _Avatar({required this.url, required this.name, required this.size});
-
-  String _initials() {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 2) return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    return name.isNotEmpty ? name.characters.first.toUpperCase() : '?';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return CircleAvatar(
-      radius: size / 2,
-      backgroundColor: const Color(0xFFFF8A65),
-      backgroundImage: url != null ? NetworkImage(url!) : null,
-      child: url == null
-          ? Text(
-              _initials(),
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: size * 0.3,
-                fontWeight: FontWeight.w700,
-              ),
-            )
-          : null,
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String sublabel;
-
-  const _Stat({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.sublabel,
-  });
-
-  @override
-  Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(icon, color: iconColor, size: 24),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF2C3E50),
-          ),
+        Row(
+          children: [
+            LakeAvatar(url: _avatarUrl, id: _userId, size: 56),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(_displayName,
+                  style: AppTextStyles.displayLarge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+            ),
+          ],
         ),
-        Text(
-          sublabel,
-          style: const TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 11,
-            color: Color(0xFF7F8C8D),
+        const SizedBox(height: 12),
+        Text(status,
+            style: AppTextStyles.bodyLarge.copyWith(
+                color: _isSos ? AppColors.error : AppColors.onSurfaceMuted)),
+        const SizedBox(height: 20),
+        if (hasPhone)
+          ElevatedButton.icon(
+            onPressed: _call,
+            icon: const Icon(LucideIcons.phone, size: 20),
+            label: Text('Call ${_displayName.split(' ').first}',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
+        const SizedBox(height: 4),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.onSurface,
+            minimumSize: const Size.fromHeight(48),
+          ),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
         ),
       ],
     );
-  }
-}
-
-class _StatDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(height: 40, width: 1, color: Colors.grey[200]);
   }
 }

@@ -1,6 +1,10 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_text_styles.dart';
 import '../../../core/trip/trip_cubit.dart';
+import '../../../core/widgets/lake.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../sos/bloc/sos_bloc.dart';
 import '../model/room_model.dart';
@@ -8,10 +12,15 @@ import 'share_location.dart';
 import 'sos_confirmation_sheet.dart';
 
 class SosButtonWidget extends StatelessWidget {
-  static const _red = Color(0xFFC0392B);
+  static const _red = AppColors.error;
 
   final RoomModel room;
-  const SosButtonWidget({super.key, required this.room});
+  final double size;
+
+  /// Called after the SOS went out, for example to open the live map.
+  final VoidCallback? onSent;
+  const SosButtonWidget(
+      {super.key, required this.room, this.size = 74, this.onSent});
 
   void _trigger(BuildContext context) {
     final auth = context.read<AuthBloc>().state;
@@ -25,26 +34,19 @@ class SosButtonWidget extends StatelessWidget {
         ));
     // Helpers need the position, also when it was not shared until now.
     startSharing(context, room);
+    onSent?.call();
   }
 
   Future<void> _cancel(BuildContext context) async {
     final bloc = context.read<SosBloc>();
-    final safe = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Are you safe?'),
-        content: const Text('Your group will be told that you no longer need help.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Keep SOS on')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('I am safe')),
-        ],
-      ),
+    final safe = await lakeConfirm(
+      context,
+      title: 'Are you safe?',
+      text: 'Your group will be told that you no longer need help.',
+      yes: 'I am safe',
+      no: 'Keep SOS on',
     );
-    if (safe == true) bloc.add(const SosCancelRequested());
+    if (safe) bloc.add(const SosCancelRequested());
   }
 
   @override
@@ -64,29 +66,24 @@ class SosButtonWidget extends StatelessWidget {
                     : SosConfirmationSheet.show(context,
                         onTrigger: () => _trigger(context)),
             child: Container(
-              width: 72,
-              height: 72,
+              width: size,
+              height: size,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: raised ? Colors.white : _red,
-                boxShadow: [
-                  BoxShadow(
-                    color: _red.withAlpha(80),
-                    blurRadius: 16,
-                    spreadRadius: raised ? 8 : 4,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-                border: raised ? Border.all(color: _red, width: 4) : null,
+                border: Border.all(color: raised ? _red : Colors.white, width: 4),
+                boxShadow: lakeShadow,
               ),
               child: cancelling
-                  ? const Center(
-                      child: CircularProgressIndicator(color: Colors.white))
-                  : Icon(
-                      raised ? Icons.close_rounded : Icons.sos_rounded,
-                      color: raised ? _red : Colors.white,
-                      size: 36,
-                    ),
+                  ? const CircularProgressIndicator(color: _red)
+                  : raised
+                      ? Icon(LucideIcons.x, color: _red, size: size * 0.46)
+                      : Text('SOS',
+                          style: AppTextStyles.headlineMedium.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: size * 0.26)),
             ),
           ),
         );

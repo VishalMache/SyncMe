@@ -19,9 +19,13 @@ class AppRadii {
   static const BorderRadius borderFull =
       BorderRadius.all(Radius.circular(full));
 
+  // Lake design kit
+  static const BorderRadius borderRow = BorderRadius.all(Radius.circular(19));
+  static const BorderRadius borderInput = BorderRadius.all(Radius.circular(17));
+
   // Bottom sheet top corners only
   static const BorderRadius bottomSheet = BorderRadius.only(
-    topLeft: Radius.circular(l),
-    topRight: Radius.circular(l),
+    topLeft: Radius.circular(30),
+    topRight: Radius.circular(30),
   );
 }

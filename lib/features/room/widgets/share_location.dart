@@ -4,6 +4,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../../core/services/hive_service.dart';
 import '../../../core/trip/trip_cubit.dart';
+import '../../../core/widgets/lake.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../model/room_model.dart';
 import '../repository/room_repository.dart';
@@ -102,19 +103,6 @@ Future<bool> _ask(
   required String text,
   required String yes,
   String no = 'Cancel',
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(child: Text(text)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false), child: Text(no)),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true), child: Text(yes)),
-        ],
-      ),
-    ) ??
-    false;
+}) =>
+    lakeConfirm(context,
+        title: title, text: text, yes: yes, no: no, isDismissible: false);
