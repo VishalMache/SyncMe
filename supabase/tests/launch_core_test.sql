@@ -149,3 +149,12 @@ select login(2);
 select t(delete_group((select val from v where k='g')::uuid)->>'ok' = 'true', 'owner deletes group');
 reset role;
 select t((select count(*) = 0 from rooms) and (select count(*) = 0 from groups), 'group deletion removes its rooms');
+select t(not exists (select 1 from pg_class c, unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p
+  where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and has_table_privilege('anon', c.oid, p)),
+  'signed-out visitors have no table rights');
+select t(not has_column_privilege('authenticated', 'public.groups', 'max_members', 'UPDATE')
+  and not has_column_privilege('authenticated', 'public.groups', 'invite_code', 'UPDATE')
+  and has_column_privilege('authenticated', 'public.groups', 'name', 'UPDATE')
+  and has_column_privilege('authenticated', 'public.users', 'bio', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.rooms', 'INSERT'),
+  'the app can edit only the intended columns');

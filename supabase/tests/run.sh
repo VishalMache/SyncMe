@@ -10,5 +10,5 @@ until docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; d
 sql() { docker exec -i "$name" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
 sql < tests/stubs.sql
 for f in migrations/*.sql; do sql < "$f"; done
-sql < migrations/20261230000000_launch_core.sql  # must be safe to re-run
+for f in migrations/202612*.sql; do sql < "$f"; done  # must be safe to re-run
 sql -t -A < tests/launch_core_test.sql 2>&1 | grep -v '^$'

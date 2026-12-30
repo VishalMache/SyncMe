@@ -1,5 +1,7 @@
 -- Minimal stand-ins for the parts Supabase provides. Local tests only.
 create role anon; create role authenticated; create role service_role bypassrls;
+-- Supabase gives these rights on every new table.
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 create schema auth; create schema realtime; create schema storage;
 grant usage on schema auth, realtime, storage, public to anon, authenticated, service_role;
 create table auth.users (id uuid primary key);
