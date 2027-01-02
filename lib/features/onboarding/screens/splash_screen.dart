@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
@@ -60,32 +61,34 @@ class _SplashScreenState extends State<SplashScreen> {
         // Go now if the minimum time is over. If not, the timer does it.
         if (!_minTime.isActive) _navigate(context, state);
       },
-      child: LakePage(
-        showBack: false,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Spacer(flex: 3),
-            const Center(child: LakeLogo(size: 180)),
-            const SizedBox(height: 24),
-            Text('SyncMe',
-                style: AppTextStyles.displayLarge, textAlign: TextAlign.center),
-            const SizedBox(height: 4),
-            Text(
-              'Keep every member safe.',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodyLarge
-                  .copyWith(color: AppColors.onSurfaceMuted),
-            ),
-            const Spacer(flex: 4),
-            const Center(
-              child: SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: AppColors.background,
+          body: Stack(
+            children: [
+              // A little above the middle, where the eye rests.
+              Align(
+                alignment: const Alignment(0, -0.12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const LakeLogo(size: 120),
+                    const SizedBox(height: 12),
+                    Text('SyncMe', style: AppTextStyles.displayLarge),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 56),
-          ],
+              const Align(
+                alignment: Alignment.bottomCenter,
+                child: LinearProgressIndicator(
+                  minHeight: 2,
+                  color: AppColors.signal,
+                  backgroundColor: Colors.transparent,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

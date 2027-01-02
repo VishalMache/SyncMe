@@ -1,9 +1,6 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_text_styles.dart';
-import 'lake.dart';
 
 /// Text field with a small label above it. The app theme draws the box.
 class AppTextField extends StatelessWidget {
@@ -14,12 +11,10 @@ class AppTextField extends StatelessWidget {
   final int? maxLength;
   final int maxLines;
   final TextInputType? keyboardType;
-  final Widget? suffixIcon;
-  final Widget? prefixIcon;
-  final bool readOnly;
-  final ValueChanged<String>? onChanged;
   final TextCapitalization textCapitalization;
-  final List<TextInputFormatter>? inputFormatters;
+
+  /// Called for the Done key of the keyboard.
+  final ValueChanged<String>? onSubmitted;
 
   const AppTextField({
     super.key,
@@ -30,20 +25,28 @@ class AppTextField extends StatelessWidget {
     this.maxLength,
     this.maxLines = 1,
     this.keyboardType,
-    this.suffixIcon,
-    this.prefixIcon,
-    this.readOnly = false,
-    this.onChanged,
     this.textCapitalization = TextCapitalization.none,
-    this.inputFormatters,
+    this.onSubmitted,
   });
+
+  static OutlineInputBorder _border(Color color, double width) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: color, width: width),
+      );
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (label.isNotEmpty) LakeLabel(label),
+        if (label.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(label,
+                style: AppTextStyles.bodySmall
+                    .copyWith(fontWeight: FontWeight.w600)),
+          ),
         TextFormField(
           controller: controller,
           validator: validator,
@@ -51,17 +54,22 @@ class AppTextField extends StatelessWidget {
           maxLines: maxLines,
           minLines: maxLines > 4 ? 4 : maxLines,
           keyboardType: keyboardType,
-          readOnly: readOnly,
-          onChanged: onChanged,
           textCapitalization: textCapitalization,
-          inputFormatters: inputFormatters,
+          onFieldSubmitted: onSubmitted,
+          textInputAction: onSubmitted == null ? null : TextInputAction.done,
           style: AppTextStyles.bodyLarge,
           decoration: InputDecoration(
             hintText: hintText,
-            suffixIcon: suffixIcon,
-            prefixIcon: prefixIcon,
-            prefixIconColor: AppColors.onSurfaceMuted,
             counterText: '', // Our own counter is below.
+            filled: true,
+            // White with a thin outline reads on the cream page and in sheets.
+            fillColor: Colors.white,
+            border: _border(AppColors.border, 1),
+            enabledBorder: _border(AppColors.border, 1),
+            focusedBorder: _border(AppColors.onSurface, 1.5),
+            errorBorder: _border(AppColors.error, 1.5),
+            focusedErrorBorder: _border(AppColors.error, 1.5),
+            errorStyle: AppTextStyles.bodySmall.copyWith(color: AppColors.error),
           ),
         ),
         if (maxLength != null && controller != null)
@@ -73,85 +81,11 @@ class AppTextField extends StatelessWidget {
                 valueListenable: controller!,
                 builder: (context, value, _) => Text(
                   '${value.text.length}/$maxLength',
-                  style: AppTextStyles.bodySmall,
+                  style: AppTextStyles.bodySmall.copyWith(fontSize: 12),
                 ),
               ),
             ),
           ),
-      ],
-    );
-  }
-}
-
-/// Shows an invite code in big letters with a button that copies it.
-class AppCodeDisplayBox extends StatefulWidget {
-  final String code;
-  final String label;
-  final String? caption;
-  final bool isDarkTheme;
-
-  const AppCodeDisplayBox({
-    super.key,
-    required this.code,
-    this.label = 'CODE',
-    this.caption,
-    this.isDarkTheme = false,
-  });
-
-  @override
-  State<AppCodeDisplayBox> createState() => _AppCodeDisplayBoxState();
-}
-
-class _AppCodeDisplayBoxState extends State<AppCodeDisplayBox> {
-  bool _copied = false;
-
-  void _handleCopy() {
-    Clipboard.setData(ClipboardData(text: widget.code));
-    setState(() => _copied = true);
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _copied = false);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = widget.isDarkTheme;
-    final ink = dark ? Colors.white : AppColors.onSurface;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.label.isNotEmpty) Center(child: LakeLabel(widget.label)),
-        LakeCard(
-          color: dark ? AppColors.onSurface : AppColors.tint,
-          padding: const EdgeInsets.fromLTRB(56, 12, 8, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    widget.code.toUpperCase(),
-                    style: AppTextStyles.inviteCode.copyWith(color: ink),
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: Icon(
-                  _copied ? LucideIcons.circleCheck : LucideIcons.copy,
-                  color: _copied && !dark ? AppColors.success : ink,
-                  size: 22,
-                ),
-                onPressed: _handleCopy,
-                tooltip: 'Copy Code',
-              ),
-            ],
-          ),
-        ),
-        if (widget.caption != null) ...[
-          const SizedBox(height: 8),
-          Text(widget.caption!,
-              style: AppTextStyles.bodySmall, textAlign: TextAlign.center),
-        ],
       ],
     );
   }

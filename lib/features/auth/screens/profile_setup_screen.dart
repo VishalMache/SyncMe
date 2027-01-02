@@ -83,7 +83,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           // A new photo saves itself. Stay here, the form may have changes.
           if (!_isSubmitting) return;
           setState(() => _isSubmitting = false);
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated!')));
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved')));
           context.pop();
         } else if (state is ProfileError) {
           setState(() => _isSubmitting = false);
@@ -91,14 +91,18 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         }
       },
       child: LakePage(
-        title: 'Setup Profile',
-        bottom: ElevatedButton(
-          onPressed: _isSubmitting ? null : _submit,
-          child: _isSubmitting
-              ? const SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2.5))
-              : const Text('Save Changes'),
+        title: 'Your profile',
+        // Save waits for a photo upload: both answers look the same here.
+        bottom: BlocBuilder<ProfileBloc, ProfileState>(
+          builder: (context, state) => ElevatedButton(
+            onPressed:
+                _isSubmitting || state is! ProfileLoaded ? null : _submit,
+            child: _isSubmitting
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.5))
+                : const Text('Save'),
+          ),
         ),
         body: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -107,33 +111,29 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(child: _buildAvatarPicker()),
-                const SizedBox(height: 8),
-                Center(
-                  child: Text('Tap to change photo',
-                      style: AppTextStyles.bodySmall),
-                ),
-                const SizedBox(height: 24),
+                _buildAvatarPicker(),
+                const SizedBox(height: 28),
                 AppTextField(
-                  label: 'Display Name',
+                  label: 'Name',
                   controller: _nameController,
                   maxLength: 50,
+                  textCapitalization: TextCapitalization.words,
                   validator: Validators.validateDisplayName,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 AppTextField(
-                  label: 'Phone Number',
+                  label: 'Phone',
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
                   validator: Validators.validatePhone,
                 ),
-                const SizedBox(height: 8),
-                Text('Optional · visible to trip members for calls',
+                const SizedBox(height: 6),
+                Text('Optional. Trip members see it so they can call you.',
                     style: AppTextStyles.bodySmall),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 AppTextField(
                   label: 'Bio',
-                  hintText: 'Tell us about your trips...',
+                  hintText: 'A line about you',
                   controller: _bioController,
                   validator: Validators.validateBio,
                   maxLength: Validators.maxBioLength,
@@ -164,49 +164,68 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
 
         return Semantics(
           button: true,
-          label: 'Tap to change photo',
-          child: GestureDetector(
+          label: 'Change photo',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
             onTap: isUploadingAvatar ? null : _pickImage,
-            child: SizedBox.square(
-              dimension: 96,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // The photo just picked, or the saved one.
-                  if (_pickedImage != null)
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                          color: Colors.white, shape: BoxShape.circle),
-                      child: ClipOval(
-                          child:
-                              Image.file(_pickedImage!, fit: BoxFit.cover)),
-                    )
-                  else
-                    LakeAvatar(url: avatarUrl, id: userId, size: 96),
-                  if (isUploadingAvatar)
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                          color: Colors.black38, shape: BoxShape.circle),
-                      child: Center(
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 3)),
-                    ),
-                  Align(
-                    alignment: Alignment.bottomRight,
-                    child: Container(
-                      width: 32, height: 32,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: lakeShadow,
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 96,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // The photo just picked, or the saved one.
+                      if (_pickedImage != null)
+                        ClipOval(
+                            child: Image.file(_pickedImage!, fit: BoxFit.cover))
+                      else
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _nameController,
+                          builder: (context, name, _) => LakeAvatar(
+                              url: avatarUrl,
+                              id: userId,
+                              name: name.text,
+                              size: 96),
+                        ),
+                      if (isUploadingAvatar)
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                              color: Colors.black38, shape: BoxShape.circle),
+                          child: Center(
+                              child: CircularProgressIndicator(
+                                  color: Colors.white, strokeWidth: 3)),
+                        ),
+                      Align(
+                        alignment: Alignment.bottomRight,
+                        child: Container(
+                          width: 32, height: 32,
+                          decoration: BoxDecoration(
+                            color: AppColors.onSurface,
+                            shape: BoxShape.circle,
+                            border:
+                                Border.all(color: AppColors.background, width: 2.5),
+                          ),
+                          child: const Icon(LucideIcons.camera,
+                              size: 15, color: Colors.white),
+                        ),
                       ),
-                      child: const Icon(LucideIcons.camera,
-                          size: 16, color: AppColors.onSurface),
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Change photo', style: AppTextStyles.headlineSmall),
+                      const SizedBox(height: 2),
+                      Text('Your group sees it on the map and in chat.',
+                          style: AppTextStyles.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         );

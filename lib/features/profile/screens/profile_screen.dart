@@ -5,8 +5,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../bloc/profile_bloc.dart';
+import '../../auth/model/user_model.dart';
 import '../../../core/widgets/shimmer_loading.dart';
 import '../../../core/widgets/lake.dart';
+import '../../settings/screens/settings_screen.dart' show LakeBlock;
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 
@@ -22,15 +24,17 @@ class ProfileScreen extends StatelessWidget {
         }
       },
       child: LakePage(
-        title: 'Profile',
-        trailing: LakeRoundButton(
-          icon: LucideIcons.settings,
-          label: 'Settings',
-          onTap: () => context.push('/settings'),
-        ),
         body: BlocBuilder<ProfileBloc, ProfileState>(
           builder: (context, state) {
-            if (state is ProfileLoaded) return _ProfileBody(state: state);
+            // Saving keeps the page on screen instead of the loading look.
+            final user = switch (state) {
+              ProfileLoaded(:final user) => user,
+              ProfileUpdating(:final user) => user,
+              ProfileUpdateSuccess(:final user) => user,
+              ProfileError(:final user) => user,
+              _ => null,
+            };
+            if (user != null) return _ProfileBody(user: user);
             if (state is ProfileError) {
               return ErrorStateWidget(
                 message: state.message,
@@ -48,74 +52,91 @@ class ProfileScreen extends StatelessWidget {
 }
 
 class _ProfileBody extends StatelessWidget {
-  final ProfileLoaded state;
-  const _ProfileBody({required this.state});
+  final UserModel user;
+  const _ProfileBody({required this.user});
+
+  static const _arrow = Icon(LucideIcons.chevronRight,
+      color: AppColors.onSurfaceMuted, size: 20);
 
   @override
   Widget build(BuildContext context) {
-    final user = state.user;
-    final hasBio = user.bio?.isNotEmpty == true;
-    final muted =
-        AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted);
+    final hasPhone = user.phone?.isNotEmpty == true;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: Image.asset('assets/illustrations/7.webp',
-              height: 200, fit: BoxFit.cover),
-        ),
-        const SizedBox(height: 20),
         Row(
           children: [
-            LakeAvatar(url: user.avatarUrl, id: user.id, size: 56),
-            const SizedBox(width: 12),
+            LakeAvatar(
+                url: user.avatarUrl,
+                id: user.id,
+                name: user.displayName,
+                size: 72),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(user.displayName,
-                      style: AppTextStyles.displayLarge,
+                      style: AppTextStyles.displayMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text(user.email,
+                      style: AppTextStyles.bodyMedium
+                          .copyWith(color: AppColors.onSurfaceMuted),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),
-                  Text('SyncMe member', style: AppTextStyles.bodySmall),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        Text(
-          hasBio
-              ? user.bio!
-              : 'No bio provided. Write something about your adventures!',
-          style: hasBio ? AppTextStyles.bodyLarge : muted,
-        ),
-        const SizedBox(height: 20),
-        ElevatedButton.icon(
-          onPressed: () => context.push('/profile-setup'),
-          icon: const Icon(LucideIcons.pencil, size: 20),
-          label: const Text('Edit Profile'),
-        ),
-        const SizedBox(height: 24),
-        const LakeLabel('Contact info'),
-        LakeRow(icon: LucideIcons.mail, title: 'Email', subtitle: user.email),
-        const SizedBox(height: 8),
-        LakeRow(
-          icon: LucideIcons.phone,
-          title: 'Phone',
-          subtitle: user.phone?.isNotEmpty == true ? user.phone! : 'Not set',
-        ),
-        const SizedBox(height: 16),
-        Center(
-          child: TextButton.icon(
+        if (user.bio?.isNotEmpty == true) ...[
+          const SizedBox(height: 20),
+          Text(user.bio!, style: AppTextStyles.bodyLarge),
+        ],
+        const SizedBox(height: 28),
+        LakeBlock(rows: [
+          LakeRow(
+            color: Colors.transparent,
+            icon: LucideIcons.pencil,
+            title: 'Edit profile',
+            trailing: _arrow,
+            onTap: () => context.push('/profile-setup'),
+          ),
+          LakeRow(
+            color: Colors.transparent,
+            icon: LucideIcons.phone,
+            title: 'Phone',
+            trailing: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: Text(hasPhone ? user.phone! : 'Not set',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodyMedium
+                      .copyWith(color: AppColors.onSurfaceMuted)),
+            ),
+            onTap: hasPhone ? null : () => context.push('/profile-setup'),
+          ),
+          LakeRow(
+            color: Colors.transparent,
+            icon: LucideIcons.settings,
+            title: 'Settings',
+            trailing: _arrow,
+            onTap: () => context.push('/settings'),
+          ),
+        ]),
+        const SizedBox(height: 40),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
             onPressed: () => _signOut(context),
             style: TextButton.styleFrom(
-                foregroundColor: AppColors.error,
-                minimumSize: const Size(120, 48)),
-            icon: const Icon(LucideIcons.logOut, size: 20),
-            label: const Text('Sign Out'),
+                foregroundColor: AppColors.onSurface,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16)),
+            child: const Text('Sign out'),
           ),
         ),
       ],
@@ -123,26 +144,13 @@ class _ProfileBody extends StatelessWidget {
   }
 
   Future<void> _signOut(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Sign Out'),
-        content: const Text('Are you sure you want to sign out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Sign Out'),
-          ),
-        ],
-      ),
+    final confirmed = await lakeConfirm(
+      context,
+      title: 'Sign out',
+      text: 'Are you sure you want to sign out?',
+      yes: 'Sign out',
     );
-
-    if (confirmed == true && context.mounted) {
+    if (confirmed && context.mounted) {
       context.read<AuthBloc>().add(const SignOutRequested());
     }
   }

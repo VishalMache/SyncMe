@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
@@ -11,11 +12,13 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/trip/trip_cubit.dart';
 import '../../../core/trip/trip_engine.dart' show Link;
+import '../../../core/utils/route_utils.dart' show boundsOf;
 import '../../../core/widgets/lake.dart';
 import '../../../core/widgets/network_status_banner.dart';
 import '../../sos/bloc/sos_bloc.dart';
 import '../bloc/map_bloc.dart';
 import '../bloc/room_bloc.dart';
+import '../model/pin_state.dart';
 import '../model/room_member_model.dart';
 import '../model/room_model.dart';
 import '../widgets/call_emergency.dart';
@@ -41,8 +44,11 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   late final RoomBloc _rooms = context.read<RoomBloc>();
   late final TripCubit _trip = context.read<TripCubit>();
   bool _opened = false;
-  // Middle of the map: the Pin button drops a pin here.
-  LatLng _center = const LatLng(20, 78);
+  String? _mapStyle;
+  // Middle of the map once it moved: the Pin button drops a pin here.
+  LatLng? _center;
+  // True from the tap on End until the server answers.
+  bool _ending = false;
 
   String get _me => Supabase.instance.client.auth.currentUser?.id ?? '';
 
@@ -53,6 +59,9 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
       ..onMemberTap = _showMember
       ..onPinTap = _showPin;
     _rooms.add(RoomLoadRequested(widget.roomId));
+    rootBundle.loadString('assets/map_style_silver.json').then((style) {
+      if (mounted) setState(() => _mapStyle = style);
+    });
   }
 
   @override
@@ -67,6 +76,16 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   void _onRoom(BuildContext context, RoomState state) {
     if (state is RoomEnded) {
       if (ModalRoute.of(context)?.isCurrent == true) _openHistory(state.room);
+      return;
+    }
+    if (state is RoomError) {
+      if (_ending) setState(() => _ending = false);
+      // Before the map is open, the error fills the page itself.
+      if (_opened) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(state.message)));
+      }
       return;
     }
     if (state is! RoomLoaded) return;
@@ -92,7 +111,9 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     try {
       final last = await Geolocator.getLastKnownPosition();
       if (last != null && !_map.isClosed) {
-        _map.add(MapMyLocationInitialized(LatLng(last.latitude, last.longitude)));
+        _map.add(
+          MapMyLocationInitialized(LatLng(last.latitude, last.longitude)),
+        );
       }
     } catch (_) {
       // Without permission the map shows the other members.
@@ -100,7 +121,8 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   }
 
   void _openHistory(RoomModel room) => context.openFromHome(
-      '/room/${room.id}/history?roomName=${Uri.encodeComponent(room.name)}');
+    '/room/${room.id}/history?roomName=${Uri.encodeComponent(room.name)}',
+  );
 
   void _showMember(String userId) {
     final payload = _map.state.rawLocations[userId] as Map<String, dynamic>?;
@@ -120,12 +142,48 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
     final pin = _map.state.pins[pinId];
     if (!mounted || pin == null) return;
     final state = _rooms.state;
-    PinDetailSheet.show(context,
-        pin: pin, roomCreatorId: state is RoomLoaded ? state.room.createdBy : '');
+    PinDetailSheet.show(
+      context,
+      pin: pin,
+      roomCreatorId: state is RoomLoaded ? state.room.createdBy : '',
+    );
   }
 
-  void _moveTo(LatLng target) =>
-      _controller?.animateCamera(CameraUpdate.newLatLngZoom(target, _zoom));
+  /// Where the map opens, and where a pin goes before the map has moved.
+  LatLng _start() =>
+      _map.state.myLatLng ??
+      _map.state.markers.values.firstOrNull?.position ??
+      const LatLng(20, 78);
+
+  void _moveTo(LatLng target, [double zoom = _zoom]) =>
+      _controller?.animateCamera(CameraUpdate.newLatLngZoom(target, zoom));
+
+  /// Like moving the map by hand: the next own position must not undo it.
+  void _stopFollowing() {
+    if (_map.state.followMyLocation) _map.add(const MapCameraFollowToggled());
+  }
+
+  void _seeEveryone() {
+    final bounds = boundsOf(_map.state.fitPoints);
+    if (bounds == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Nobody is sharing yet')));
+      return;
+    }
+    _stopFollowing();
+    // One place, or everybody at the same spot, has no box to fit.
+    if (bounds.southwest == bounds.northeast) {
+      _moveTo(bounds.southwest);
+    } else {
+      _controller?.animateCamera(CameraUpdate.newLatLngBounds(bounds, 56));
+    }
+  }
+
+  void _goToMember(LatLng position) {
+    _stopFollowing();
+    _moveTo(position, 16);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -146,18 +204,20 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
         builder: (context, state) => switch (state) {
           RoomLoaded(:final room) => _buildMap(context, room),
           RoomEnded(:final room) => _Message(
-              text: 'This trip has ended.',
-              action: 'See the route',
-              onTap: () => _openHistory(room),
-            ),
+            text: 'This trip has ended.',
+            action: 'See the route',
+            onTap: () => _openHistory(room),
+          ),
           RoomError(:final message) => _Message(
-              text: message,
-              action: 'Try again',
-              onTap: () => _rooms.add(RoomLoadRequested(widget.roomId)),
-            ),
+            text: message,
+            action: 'Try again',
+            onTap: () => _rooms.add(RoomLoadRequested(widget.roomId)),
+          ),
           _ => const Scaffold(
-              body: Center(
-                  child: CircularProgressIndicator(color: AppColors.primary))),
+            body: Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            ),
+          ),
         },
       ),
     );
@@ -165,21 +225,20 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
 
   Widget _buildMap(BuildContext context, RoomModel room) {
     final padding = MediaQuery.of(context).padding;
-    final sharing =
-        context.select((TripCubit trip) => trip.state.isSharing(room.id));
+    final sharing = context.select(
+      (TripCubit trip) => trip.state.isSharing(room.id),
+    );
     return Scaffold(
       body: Stack(
         children: [
           BlocBuilder<MapBloc, MapState>(
             buildWhen: (a, b) =>
-                a.markers != b.markers || a.pinMarkers != b.pinMarkers,
+                a.markers != b.markers ||
+                a.pinMarkers != b.pinMarkers ||
+                _others(a).isEmpty != _others(b).isEmpty,
             builder: (context, state) => Listener(
               // Moving the map by hand must not be undone by the next position.
-              onPointerMove: (_) {
-                if (_map.state.followMyLocation) {
-                  _map.add(const MapCameraFollowToggled());
-                }
-              },
+              onPointerMove: (_) => _stopFollowing(),
               child: GoogleMap(
                 onMapCreated: (controller) {
                   _controller = controller;
@@ -187,15 +246,21 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   if (me != null) _moveTo(me);
                 },
                 initialCameraPosition: CameraPosition(
-                  target: _center = _map.state.myLatLng ??
+                  target:
+                      _map.state.myLatLng ??
                       state.markers.values.firstOrNull?.position ??
                       const LatLng(20, 78),
                   zoom: _map.state.myLatLng == null ? 4 : _zoom,
                 ),
                 // Keeps the Google logo and the markers clear of the panels.
                 padding: EdgeInsets.only(
-                    top: padding.top + 72,
-                    bottom: padding.bottom + (sharing ? 236 : 176)),
+                  top: padding.top + 72,
+                  bottom:
+                      padding.bottom +
+                      (sharing ? 150 : 100) +
+                      (_others(state).isEmpty ? 0 : _PeopleStrip.height),
+                ),
+                style: _mapStyle,
                 onCameraMove: (camera) => _center = camera.target,
                 markers: {...state.markers.values, ...state.pinMarkers.values},
                 myLocationEnabled: sharing,
@@ -222,14 +287,22 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
                   builder: (context, count) => _TopBar(
                     roomName: room.name,
                     memberCount: count,
-                    onBack: () => context.canPop()
-                        ? context.pop()
-                        : context.go('/home'),
-                    onEnd: room.createdBy == _me ? () => _confirmEnd(room) : null,
+                    onBack: () =>
+                        context.canPop() ? context.pop() : context.go('/home'),
+                    onEnd: room.createdBy == _me
+                        ? () => _confirmEnd(room)
+                        : null,
+                    ending: _ending,
                   ),
                 ),
                 const SizedBox(height: 10),
-                _buildAlerts(room),
+                // Many alerts scroll, so they never reach the buttons below.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.3,
+                  ),
+                  child: SingleChildScrollView(child: _buildAlerts(room)),
+                ),
               ],
             ),
           ),
@@ -237,20 +310,100 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: _Panel(
-              sharing: sharing,
-              sos: SosButtonWidget(room: room),
-              onFollow: () => _map.add(const MapCameraFollowToggled()),
-              onPin: () => DropPinSheet.show(context,
-                  position: _center, roomId: room.id),
-              onChat: () => context.push('/room/${room.id}/chat'),
-              onStart: () => startSharing(context, room),
-              onStop: () => _stopSharing(room),
-              onPause: (paused) => _trip.setPaused(paused),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: _buildPeople()),
+                    // Map tools sit at the right edge, in reach of the thumb.
+                    Padding(
+                      padding: const EdgeInsets.only(right: 16, bottom: 12),
+                      child: Column(
+                        children: [
+                          LakeRoundButton(
+                            icon: LucideIcons.messageCircle,
+                            label: 'Chat',
+                            onTap: () => context.push('/room/${room.id}/chat'),
+                          ),
+                          const SizedBox(height: 10),
+                          LakeRoundButton(
+                            icon: LucideIcons.mapPinPlus,
+                            label: 'Drop a pin',
+                            onTap: () => DropPinSheet.show(
+                              context,
+                              position: _center ?? _start(),
+                              roomId: room.id,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          LakeRoundButton(
+                            icon: LucideIcons.users,
+                            label: 'See everyone',
+                            onTap: _seeEveryone,
+                          ),
+                          const SizedBox(height: 10),
+                          BlocSelector<MapBloc, MapState, bool>(
+                            selector: (state) => state.followMyLocation,
+                            builder: (context, following) => LakeRoundButton(
+                              icon: LucideIcons.locateFixed,
+                              label: 'Follow my position',
+                              active: following,
+                              onTap: () =>
+                                  _map.add(const MapCameraFollowToggled()),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                _Panel(
+                  sharing: sharing,
+                  sos: SosButtonWidget(room: room, size: 56),
+                  onStart: () => startSharing(context, room),
+                  onStop: () => _stopSharing(room),
+                  onPause: (paused) => _trip.setPaused(paused),
+                ),
+              ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Positions of the other members, by user id.
+  Map<String, LatLng> _others(MapState state) =>
+      {...state.positions}..remove(_me);
+
+  /// The other members who share a position. A tap shows where one is.
+  Widget _buildPeople() {
+    final members = switch (_rooms.state) {
+      RoomLoaded(:final members) => members,
+      _ => const <RoomMemberModel>[],
+    };
+    return BlocBuilder<MapBloc, MapState>(
+      // Markers change on every clock tick, which is when somebody goes stale.
+      buildWhen: (a, b) =>
+          a.rawLocations != b.rawLocations || a.markers != b.markers,
+      builder: (context, map) {
+        final others = _others(map);
+        if (others.isEmpty) return const SizedBox.shrink();
+        return _PeopleStrip(
+          people: [
+            for (final e in others.entries)
+              _Person.from(
+                id: e.key,
+                position: e.value,
+                payload: map.rawLocations[e.key] as Map<String, dynamic>,
+                member: members.where((m) => m.userId == e.key).firstOrNull,
+              ),
+          ],
+          onTap: _goToMember,
+        );
+      },
     );
   }
 
@@ -274,12 +427,11 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
               ),
             for (final id in map.inDanger.where((id) => id != _me))
               _Alert(
-                text: '${_nameOf(members.where((m) => m.userId == id).firstOrNull)}'
+                text:
+                    '${_nameOf(members.where((m) => m.userId == id).firstOrNull)}'
                     ' needs help. Tap to see where.',
                 onTap: () {
-                  if (map.followMyLocation) {
-                    _map.add(const MapCameraFollowToggled());
-                  }
+                  _stopFollowing();
                   final marker = map.markers[id];
                   if (marker != null) _moveTo(marker.position);
                   _showMember(id);
@@ -297,21 +449,27 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
   }
 
   static String _ownSosText(SosState sos) => switch (sos.phase) {
-        SosPhase.sending when sos.failing =>
-          'SOS NOT delivered yet. Still trying. Call emergency services directly.',
-        SosPhase.sending => 'Sending your SOS...',
-        SosPhase.cancelling => 'Telling your group that you are safe...',
-        _ when sos.notified == 0 =>
-          'Your SOS is on the map, but no phone could be notified. Call for help directly.',
-        _ => 'Your SOS is active. ${sos.notified} '
-            '${sos.notified == 1 ? 'person was' : 'people were'} notified.',
-      };
+    SosPhase.sending when sos.failing =>
+      'SOS NOT delivered yet. Still trying. Call emergency services directly.',
+    SosPhase.sending => 'Sending your SOS...',
+    SosPhase.cancelling => 'Telling your group that you are safe...',
+    _ when sos.notified == 0 =>
+      'Your SOS is on the map, but no phone could be notified. Call for help directly.',
+    _ =>
+      'Your SOS is active. ${sos.notified} '
+          '${sos.notified == 1 ? 'person was' : 'people were'} notified.',
+  };
 
   Future<void> _stopSharing(RoomModel room) async {
     final sos = context.read<SosBloc>().state;
     if (sos.isRaised && sos.roomId == room.id) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Your SOS is active. Cancel it before you stop sharing.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your SOS is active. Cancel it before you stop sharing.',
+          ),
+        ),
+      );
       return;
     }
     await _trip.stopByUser();
@@ -325,7 +483,9 @@ class _RoomMapScreenState extends State<RoomMapScreen> {
       yes: 'End trip',
       danger: true,
     );
-    if (confirmed) _rooms.add(RoomEndRequested(room.id));
+    if (!confirmed || !mounted || _rooms.isClosed) return;
+    setState(() => _ending = true);
+    _rooms.add(RoomEndRequested(room.id));
   }
 }
 
@@ -333,18 +493,21 @@ class _Message extends StatelessWidget {
   final String text;
   final String action;
   final VoidCallback onTap;
-  const _Message(
-      {required this.text, required this.action, required this.onTap});
+  const _Message({
+    required this.text,
+    required this.action,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) => LakePage(
-        body: LakeState(
-          icon: LucideIcons.map,
-          title: text,
-          action: action,
-          onAction: onTap,
-        ),
-      );
+    body: LakeState(
+      icon: LucideIcons.map,
+      title: text,
+      action: action,
+      onAction: onTap,
+    ),
+  );
 }
 
 /// Red line that says who needs help. The user's own SOS also offers a call.
@@ -356,141 +519,308 @@ class _Alert extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(30),
-          boxShadow: lakeShadow,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Material(
-              color: AppColors.error,
-              borderRadius: BorderRadius.circular(22),
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(22),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-                  child: Text(
-                    text,
-                    textAlign: TextAlign.center,
-                    style:
-                        AppTextStyles.labelLarge.copyWith(color: Colors.white),
+    margin: const EdgeInsets.only(bottom: 8),
+    decoration: BoxDecoration(
+      color: AppColors.error,
+      borderRadius: BorderRadius.circular(16),
+      boxShadow: lakeShadow,
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.siren, color: Colors.white, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: AppTextStyles.labelLarge.copyWith(
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
-                ),
+                  if (onTap != null)
+                    const Icon(
+                      LucideIcons.chevronRight,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                ],
               ),
             ),
-            if (onCall != null) ...[
-              const SizedBox(height: 8),
-              ElevatedButton.icon(
-                style: LakeButtons.quiet,
+          ),
+          if (onCall != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.onSurface,
+                  minimumSize: const Size.fromHeight(48),
+                ),
                 onPressed: onCall,
                 icon: const Icon(LucideIcons.phone, size: 20),
                 label: const Text('Call $emergencyNumber'),
               ),
-            ],
-          ],
-        ),
-      );
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
-/// Round back button and white pills: trip name, people live, and End.
+class _Person {
+  final String id;
+  final String name;
+  final String? avatarUrl;
+  final LatLng position;
+  final bool sos;
+  final bool stale;
+  const _Person(
+    this.id,
+    this.name,
+    this.avatarUrl,
+    this.position,
+    this.sos,
+    this.stale,
+  );
+
+  factory _Person.from({
+    required String id,
+    required LatLng position,
+    required Map<String, dynamic> payload,
+    RoomMemberModel? member,
+  }) {
+    final known = member?.displayName?.trim() ?? '';
+    final sent = payload['display_name']?.toString().trim() ?? '';
+    return _Person(
+      id,
+      known.isNotEmpty
+          ? known
+          : sent.isNotEmpty
+          ? sent
+          : 'Member',
+      member?.avatarUrl ?? payload['avatar_url']?.toString(),
+      position,
+      payload['is_sos'] == true,
+      PinStateX.isStale(payload),
+    );
+  }
+}
+
+/// Row of faces above the panel: one per member who shares a position.
+class _PeopleStrip extends StatelessWidget {
+  static const height = 84.0;
+  final List<_Person> people;
+  final ValueChanged<LatLng> onTap;
+  const _PeopleStrip({required this.people, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: SizedBox(
+    height: height,
+    child: ListView.builder(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 0, 8, 12),
+      itemCount: people.length,
+      itemBuilder: (context, i) => _face(people[i]),
+    ),
+    ),
+  );
+
+  Widget _face(_Person p) {
+    final first = p.name.split(RegExp(r'\s+')).first;
+    return Semantics(
+      button: true,
+      label: p.sos
+          ? 'Show ${p.name} on the map, needs help'
+          : 'Show ${p.name} on the map',
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => onTap(p.position),
+        child: SizedBox(
+          width: 60,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              DecoratedBox(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: lakeShadow,
+                ),
+                child: Opacity(
+                  opacity: p.stale && !p.sos ? 0.55 : 1,
+                  child: LakeAvatar(
+                    url: p.avatarUrl,
+                    id: p.id,
+                    name: p.name,
+                    size: 46,
+                    ring: p.sos ? AppColors.error : Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: p.sos ? AppColors.error : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  first,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    fontSize: 11,
+                    height: 1.2,
+                    fontWeight: FontWeight.w500,
+                    color: p.sos ? Colors.white : AppColors.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Back button, one white chip with the trip name and who is live, and End.
 class _TopBar extends StatelessWidget {
   final String roomName;
   final int memberCount;
   final VoidCallback onBack;
   final VoidCallback? onEnd;
+  final bool ending;
 
   const _TopBar({
     required this.roomName,
     required this.memberCount,
     required this.onBack,
     this.onEnd,
+    this.ending = false,
   });
-
-  Widget _pill(Widget child, {VoidCallback? onTap}) => Container(
-        height: 48,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: lakeShadow,
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(24),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Center(widthFactor: 1, child: child),
-            ),
-          ),
-        ),
-      );
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
         LakeRoundButton(
-            icon: LucideIcons.arrowLeft, label: 'Back', onTap: onBack),
+          icon: LucideIcons.arrowLeft,
+          label: 'Back',
+          onTap: onBack,
+        ),
         const SizedBox(width: 8),
-        // The name gets all the room that the other pills leave.
         Expanded(
-          child: Row(
-            children: [
-              Flexible(
-                child: _pill(Text(roomName,
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: lakeShadow,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    roomName,
                     style: AppTextStyles.labelLarge,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis)),
-              ),
-              const SizedBox(width: 8),
-              Semantics(
-                label: 'Live trip, $memberCount people share their location',
-                excludeSemantics: true,
-                child: _pill(Text('LIVE · $memberCount',
-                    style: AppTextStyles.labelLarge)),
-              ),
-              const SizedBox(width: 8),
-            ],
-          ),
-        ),
-        if (onEnd != null)
-          Tooltip(
-            message: 'End trip for everyone',
-            child: _pill(
-              Text('End',
-                  style:
-                      AppTextStyles.labelLarge.copyWith(color: AppColors.error)),
-              onTap: onEnd,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Semantics(
+                  label: '$memberCount people share their location',
+                  excludeSemantics: true,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: memberCount > 0
+                              ? AppColors.success
+                              : AppColors.border,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text('$memberCount live', style: AppTextStyles.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
+        ),
+        if (onEnd != null) ...[
+          const SizedBox(width: 8),
+          Tooltip(
+            message: 'End trip for everyone',
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: lakeShadow,
+              ),
+              // Material, so the ripple is drawn on the white and not under it.
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: ending ? null : onEnd,
+                  child: Container(
+                    height: 48,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: ending
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: AppColors.error,
+                            ),
+                          )
+                        : Text(
+                            'End',
+                            style: AppTextStyles.labelLarge.copyWith(
+                              color: AppColors.error,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
-/// White panel at the bottom: map actions, SOS, and the sharing switch.
+/// White panel at the bottom: the sharing switch with its state, and SOS.
 class _Panel extends StatelessWidget {
   final bool sharing;
   final Widget sos;
-  final VoidCallback onFollow;
-  final VoidCallback onPin;
-  final VoidCallback onChat;
   final VoidCallback onStart;
   final VoidCallback onStop;
   final ValueChanged<bool> onPause;
   const _Panel({
     required this.sharing,
     required this.sos,
-    required this.onFollow,
-    required this.onPin,
-    required this.onChat,
     required this.onStart,
     required this.onStop,
     required this.onPause,
@@ -500,150 +830,104 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        color: AppColors.background,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         boxShadow: lakeShadow,
       ),
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+        minimum: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: BlocBuilder<TripCubit, TripState>(
+          builder: (context, state) {
+            final paused = state.trip?.paused ?? false;
+            // Says the truth when positions do not reach the group.
+            final problem = switch (state) {
+              TripState(link: Link.signedOut) => 'Please sign in again',
+              TripState(link: Link.offline, :final waiting) =>
+                'No connection, $waiting points saved',
+              _ => null,
+            };
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                BlocSelector<MapBloc, MapState, bool>(
-                  selector: (state) => state.followMyLocation,
-                  builder: (context, following) => _Action(
-                    icon: LucideIcons.locateFixed,
-                    label: 'Follow',
-                    hint: 'Follow my position',
-                    active: following,
-                    onTap: onFollow,
-                  ),
-                ),
-                _Action(
-                    icon: LucideIcons.mapPin,
-                    label: 'Pin',
-                    hint: 'Drop a pin',
-                    onTap: onPin),
-                _Action(
-                    icon: LucideIcons.messageCircle,
-                    label: 'Chat',
-                    hint: 'Chat',
-                    onTap: onChat),
-                const Spacer(),
-                sos,
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (!sharing)
-              ElevatedButton.icon(
-                onPressed: onStart,
-                icon: const Icon(LucideIcons.navigation, size: 20),
-                label: const Text('Share my location'),
-              )
-            else
-              BlocBuilder<TripCubit, TripState>(
-                builder: (context, state) {
-                  final paused = state.trip?.paused ?? false;
-                  // Says the truth when positions do not reach the group.
-                  final problem = switch (state) {
-                    TripState(link: Link.signedOut) => 'Please sign in again',
-                    TripState(link: Link.offline, :final waiting) =>
-                      'No connection, $waiting points saved',
-                    _ => null,
-                  };
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (problem != null)
+                if (sharing) ...[
+                  if (problem != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.notice,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(problem, style: AppTextStyles.bodyMedium),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Row(
+                      children: [
                         Container(
-                          margin: const EdgeInsets.only(bottom: 4),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
+                          width: 10,
+                          height: 10,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFF0C2),
-                            borderRadius: BorderRadius.circular(12),
+                            shape: BoxShape.circle,
+                            color: paused || problem != null
+                                ? AppColors.border
+                                : AppColors.success,
                           ),
-                          child: Text(problem, style: AppTextStyles.bodyLarge),
                         ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              paused
-                                  ? 'Paused'
-                                  : problem == null
-                                      ? 'Your group sees you'
-                                      : 'Saved on this phone',
-                              style: AppTextStyles.headlineMedium,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            paused
+                                ? 'Paused'
+                                : problem == null
+                                ? 'Your group sees you'
+                                : 'Saved on this phone',
+                            style: AppTextStyles.headlineSmall,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => onPause(!paused),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(64, 48),
+                          ),
+                          child: Text(paused ? 'Resume' : 'Pause'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: sharing
+                          ? ElevatedButton(
+                              style: LakeButtons.quiet,
+                              onPressed: onStop,
+                              child: const Text('Stop sharing'),
+                            )
+                          // Black, so that the red SOS is the only warm colour.
+                          : ElevatedButton.icon(
+                              style: LakeButtons.dark,
+                              onPressed: onStart,
+                              icon: const Icon(
+                                LucideIcons.navigation,
+                                size: 20,
+                              ),
+                              label: const Text('Share my location'),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () => onPause(!paused),
-                            style: TextButton.styleFrom(
-                                minimumSize: const Size(64, 48)),
-                            child: Text(paused ? 'Resume' : 'Pause'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      ElevatedButton.icon(
-                        style: LakeButtons.quiet,
-                        onPressed: onStop,
-                        icon: const Icon(LucideIcons.circleStop, size: 20),
-                        label: const Text('Stop sharing'),
-                      ),
-                    ],
-                  );
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Icon with a word below it.
-class _Action extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String hint;
-  final bool active;
-  final VoidCallback onTap;
-  const _Action({
-    required this.icon,
-    required this.label,
-    required this.hint,
-    this.active = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = active ? AppColors.tintText : AppColors.onSurface;
-    return Semantics(
-      button: true,
-      label: hint,
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 68, minHeight: 60),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 24),
-              const SizedBox(height: 4),
-              Text(label,
-                  style: AppTextStyles.labelLarge.copyWith(color: color)),
-            ],
-          ),
+                    ),
+                    const SizedBox(width: 10),
+                    sos,
+                  ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

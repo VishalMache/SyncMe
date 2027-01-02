@@ -54,90 +54,72 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         }
       },
       child: LakePage(
-        title: 'Start a Trip',
+        title: 'New trip',
+        bottom: ElevatedButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox(
+                  height: 22,
+                  width: 22,
+                  child: CircularProgressIndicator(
+                      color: AppColors.onSurface, strokeWidth: 2),
+                )
+              : Text(_startImmediately ? 'Create and start trip' : 'Create trip'),
+        ),
         body: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             children: [
-              LakeCard(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Live location', style: AppTextStyles.headlineMedium),
-                    const SizedBox(height: 8),
-                    Text(
-                      'People on this trip can share their live location until the trip ends.',
-                      style: AppTextStyles.bodyLarge
-                          .copyWith(color: AppColors.onSurfaceMuted),
-                    ),
-                  ],
-                ),
+              Text(
+                'Everyone on the trip sees each other on one map until it ends.',
+                style: AppTextStyles.bodyLarge
+                    .copyWith(color: AppColors.onSurfaceMuted),
               ),
               const SizedBox(height: 24),
-              _label('Trip name'),
+              _label('Name'),
               TextFormField(
                 controller: _nameController,
                 validator: Validators.validateRoomName,
                 maxLength: Validators.maxRoomNameLength,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
                 style: AppTextStyles.bodyLarge,
+                decoration: const InputDecoration(hintText: 'Saturday ridge walk'),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               _label('Description (optional)'),
               TextFormField(
                 controller: _descriptionController,
                 validator: Validators.validateDescription,
                 maxLength: Validators.maxDescriptionLength,
+                textCapitalization: TextCapitalization.sentences,
                 minLines: 3,
                 maxLines: 3,
                 style: AppTextStyles.bodyLarge,
               ),
               const SizedBox(height: 8),
-              // The whole row is one switch: tap anywhere to change it.
-              MergeSemantics(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(19),
-                  onTap: () =>
-                      setState(() => _startImmediately = !_startImmediately),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      children: [
-                        Checkbox(
-                          value: _startImmediately,
-                          onChanged: (v) =>
-                              setState(() => _startImmediately = v ?? false),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Start Immediately',
-                                  style: AppTextStyles.headlineSmall
-                                      .copyWith(fontSize: 16)),
-                              Text('The trip goes live as soon as you create it',
-                                  style: AppTextStyles.bodySmall),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              // The whole block is one switch: tap anywhere to change it.
+              Material(
+                color: AppColors.row,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: SwitchListTile(
+                  value: _startImmediately,
+                  onChanged: (v) => setState(() => _startImmediately = v),
+                  activeThumbColor: AppColors.background,
+                  activeTrackColor: AppColors.onSurface,
+                  inactiveThumbColor: AppColors.background,
+                  inactiveTrackColor: AppColors.border,
+                  trackOutlineColor:
+                      const WidgetStatePropertyAll(Colors.transparent),
+                  contentPadding: const EdgeInsets.fromLTRB(16, 6, 10, 6),
+                  title: Text('Start immediately',
+                      style: AppTextStyles.headlineSmall.copyWith(fontSize: 16)),
+                  subtitle: Text('The trip goes live as soon as you create it.',
+                      style: AppTextStyles.bodySmall
+                          .copyWith(color: AppColors.onSurfaceMuted)),
                 ),
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: _isSubmitting ? null : _submit,
-                child: _isSubmitting
-                    ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(
-                            color: AppColors.onSurface, strokeWidth: 2),
-                      )
-                    : const Text('Create Trip'),
               ),
             ],
           ),
@@ -149,6 +131,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Text(text,
-            style: AppTextStyles.headlineSmall.copyWith(fontSize: 16)),
+            style: AppTextStyles.bodySmall
+                .copyWith(color: AppColors.onSurfaceMuted)),
       );
 }

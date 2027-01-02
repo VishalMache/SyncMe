@@ -18,13 +18,16 @@ import 'package:syncmeup/core/services/connectivity_service.dart';
 import 'package:syncmeup/core/services/nearby_service.dart';
 import 'package:syncmeup/core/services/room_channel_service.dart';
 import 'package:syncmeup/core/theme/app_theme.dart';
+import 'package:syncmeup/core/widgets/lake.dart';
 import 'package:syncmeup/core/trip/trip_api.dart';
 import 'package:syncmeup/core/trip/trip_cubit.dart';
 import 'package:syncmeup/core/trip/trip_engine.dart';
 import 'package:syncmeup/core/trip/trip_store.dart';
 import 'package:syncmeup/features/auth/bloc/auth_bloc.dart' hide AuthState;
 import 'package:syncmeup/features/auth/repository/auth_repository.dart';
+import 'package:syncmeup/features/auth/screens/login_screen.dart';
 import 'package:syncmeup/features/chat/screens/chat_list_screen.dart';
+import 'package:syncmeup/features/onboarding/screens/onboarding_screen.dart';
 import 'package:syncmeup/features/group/bloc/group_bloc.dart';
 import 'package:syncmeup/features/group/repository/group_repository.dart';
 import 'package:syncmeup/features/group/screens/group_dashboard_screen.dart';
@@ -97,6 +100,7 @@ class SavedLogin extends EmptyLocalStorage {
 }
 
 String status = 'active';
+bool smallPhone = false;
 Object server(http.Request request) {
   final path = request.url.path;
   final room = {
@@ -183,6 +187,7 @@ void main() {
   Future<void> show(WidgetTester tester, Widget screen,
       {Future<void> Function()? then}) async {
     tester.view.physicalSize = const Size(1080, 2160);
+    if (smallPhone) tester.view.physicalSize = const Size(1080, 1920);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final connectivity = ConnectivityService();
@@ -239,7 +244,7 @@ void main() {
 
   testWidgets('lobby of an active room', (tester) =>
       show(tester, const RoomLobbyScreen(roomId: 'room'), then: () async {
-        expect(find.text('Open Live Map'), findsOneWidget);
+        expect(find.text('Open live map'), findsOneWidget);
       }));
 
   testWidgets('map with somebody who needs help', (tester) =>
@@ -272,6 +277,64 @@ void main() {
     await show(tester, const ChatListScreen(), then: () async {
       expect(find.text('Night walk'), findsOneWidget);
     });
+  });
+
+  testWidgets('sign-in and first-run slides fit a small phone with large text',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    // 360 x 640. An overflow fails the test inside show.
+    smallPhone = true;
+    addTearDown(() => smallPhone = false);
+    await show(tester, const LoginScreen());
+    await show(tester, const OnboardingScreen(), then: () async {
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text('Next'));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.takeException(), isNull);
+      }
+    });
+  });
+
+  testWidgets('a pinned button stays above the keyboard', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: LakePage(
+        bottom: ElevatedButton(onPressed: () {}, child: const Text('Save')),
+        body: const TextField(),
+      ),
+    ));
+    expect(tester.getRect(find.byType(ElevatedButton)).bottom,
+        lessThanOrEqualTo(500));
+  });
+
+  testWidgets('the SOS sheet closes itself when the trigger opens a sheet',
+      (tester) async {
+    var sent = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => SosConfirmationSheet.show(context, onTrigger: () {
+              sent++;
+              // Like the location consent that sharing asks for.
+              lakeConfirm(context, title: 'Share your location?', text: '', yes: 'Agree');
+            }),
+            child: const Text('SOS'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('SOS'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(sent, 1);
+    expect(find.text('Sending SOS in'), findsNothing);
+    expect(find.text('Share your location?'), findsOneWidget);
   });
 
   testWidgets('calling for help sends the SOS once, before the countdown ends',

@@ -34,7 +34,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   Future<void> _pickAvatar() async {
     try {
       final file = await ImagePickerUtil.pickAndValidateAvatar();
-      if (file != null) setState(() => _avatarFile = file);
+      if (file != null && mounted) setState(() => _avatarFile = file);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -65,7 +65,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         if (state is GroupCreated) {
           setState(() => _isSubmitting = false);
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Group "${state.group.name}" created!')),
+            SnackBar(content: Text('Group "${state.group.name}" created')),
           );
           context.openFromHome('/group/${state.group.id}');
         } else if (state is GroupError) {
@@ -73,59 +73,83 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         }
       },
       child: LakePage(
-        title: 'New Group',
+        title: 'New group',
+        bottom: ElevatedButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox(
+                  height: 22,
+                  width: 22,
+                  child: CircularProgressIndicator(
+                      color: AppColors.onSurface, strokeWidth: 2),
+                )
+              : const Text('Create group'),
+        ),
         body: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
             children: [
-              // The chosen cover photo, shown above the upload button.
-              if (_avatarFile != null) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(30),
-                  child: AspectRatio(
-                    aspectRatio: 35 / 24,
-                    child: Image.file(_avatarFile!, fit: BoxFit.cover),
+              Row(
+                children: [
+                  Semantics(
+                    button: true,
+                    label: 'Group cover',
+                    child: Material(
+                      color: AppColors.row,
+                      borderRadius: BorderRadius.circular(18),
+                      clipBehavior: Clip.antiAlias,
+                      child: SizedBox.square(
+                        dimension: 72,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (_avatarFile != null)
+                              Image.file(_avatarFile!, fit: BoxFit.cover)
+                            else
+                              const Icon(LucideIcons.image,
+                                  color: AppColors.onSurfaceMuted, size: 24),
+                            // Above the picture, so the ripple shows on it.
+                            Material(
+                              type: MaterialType.transparency,
+                              child: InkWell(onTap: _pickAvatar),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              OutlinedButton.icon(
-                onPressed: _pickAvatar,
-                icon: const Icon(LucideIcons.imagePlus, size: 22),
-                label: Text(_avatarFile == null
-                    ? 'Upload Group Cover'
-                    : 'Change Group Cover'),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _pickAvatar,
+                    style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48)),
+                    child:
+                        Text(_avatarFile == null ? 'Add cover' : 'Change cover'),
+                  ),
+                ],
               ),
               const SizedBox(height: 24),
-              _label('Group Name'),
+              _label('Name'),
               TextFormField(
                 controller: _nameController,
                 validator: Validators.validateGroupName,
                 maxLength: Validators.maxGroupNameLength,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
                 style: AppTextStyles.bodyLarge,
+                decoration: const InputDecoration(hintText: 'Weekend hikers'),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               _label('Description (optional)'),
               TextFormField(
                 controller: _descriptionController,
                 validator: Validators.validateDescription,
                 maxLength: Validators.maxDescriptionLength,
+                textCapitalization: TextCapitalization.sentences,
                 minLines: 3,
                 maxLines: 3,
                 style: AppTextStyles.bodyLarge,
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: _isSubmitting ? null : _submit,
-                child: _isSubmitting
-                    ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(
-                            color: AppColors.onSurface, strokeWidth: 2),
-                      )
-                    : const Text('Create Group'),
               ),
             ],
           ),
@@ -137,6 +161,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Text(text,
-            style: AppTextStyles.headlineSmall.copyWith(fontSize: 16)),
+            style: AppTextStyles.bodySmall
+                .copyWith(color: AppColors.onSurfaceMuted)),
       );
 }

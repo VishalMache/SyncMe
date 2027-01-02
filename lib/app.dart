@@ -213,9 +213,18 @@ class _SyncMeAppState extends State<SyncMeApp> {
           scaffoldMessengerKey: _messenger,
           theme: AppTheme.lightTheme,
           routerConfig: _router,
-          builder: (context, child) => OfflineBanner(
-            connectivityService: _connectivity,
-            child: child!,
+          builder: (context, child) => ListenableBuilder(
+            listenable: _router.routerDelegate,
+            builder: (context, _) {
+              final pages = _router.routerDelegate.currentConfiguration;
+              final onMap = pages.isNotEmpty &&
+                  pages.last.matchedLocation.endsWith('/map');
+              return OfflineBanner(
+                connectivityService: _connectivity,
+                show: !onMap,
+                child: child!,
+              );
+            },
           ),
         ),
       ),

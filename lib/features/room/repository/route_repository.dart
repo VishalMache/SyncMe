@@ -10,6 +10,7 @@ class RouteRepository {
         .rpc('get_room_routes', params: {'p_room_id': roomId}) as List;
     return {
       for (final row in rows.cast<Map<String, dynamic>>())
+        if ((row['points'] as List).isNotEmpty)
         row['user_id'] as String: RouteTrack.fromServer(row['points'] as List),
     };
   }

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../constants/app_colors.dart';
+import '../widgets/lake.dart';
 import '../../features/onboarding/screens/splash_screen.dart';
 import '../../features/onboarding/screens/onboarding_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
@@ -118,11 +121,9 @@ class AppRouter {
           path: '/login-callback',
           name: 'login-callback',
           builder: (context, state) => const Scaffold(
-            backgroundColor: Color(0xFFE0F2F1),
+            backgroundColor: AppColors.background,
             body: Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF8A65)),
-              ),
+              child: CircularProgressIndicator(color: AppColors.primary),
             ),
           ),
         ),
@@ -268,12 +269,13 @@ class AppRouter {
           builder: (context, state) => const ChatListScreen(),
         ),
       ],
-      errorBuilder: (context, state) => Scaffold(
-        body: Center(
-          child: TextButton(
-            onPressed: () => context.go('/home'),
-            child: const Text('This page does not exist. Go to Home'),
-          ),
+      errorBuilder: (context, state) => LakePage(
+        showBack: false,
+        body: LakeState(
+          icon: LucideIcons.mapPinOff,
+          title: 'This page does not exist',
+          action: 'Go to Home',
+          onAction: () => context.go('/home'),
         ),
       ),
     );

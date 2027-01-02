@@ -51,6 +51,8 @@ class _DropPinSheetState extends State<DropPinSheet> {
   final _noteController = TextEditingController();
   String _selectedType = 'meetup';
   bool _isLoading = false;
+  // Shown in the sheet: a snackbar would sit under it.
+  String? _error;
 
   static const _maxPins = 10;
 
@@ -70,7 +72,10 @@ class _DropPinSheetState extends State<DropPinSheet> {
 
   Future<void> _drop() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       final repo = context.read<PinRepository>();
       final pin = await repo.dropPin(
@@ -88,9 +93,7 @@ class _DropPinSheetState extends State<DropPinSheet> {
       Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorText(e))),
-      );
+      setState(() => _error = errorText(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -110,36 +113,39 @@ class _DropPinSheetState extends State<DropPinSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(
-                child: Text('Drop a Pin', style: AppTextStyles.headlineMedium),
+              const Expanded(
+                child: Text('Drop a pin', style: AppTextStyles.displayMedium),
               ),
-              Text('$pinCount / $_maxPins',
-                  style: atLimit
-                      ? muted.copyWith(color: AppColors.error)
-                      : muted),
+              Text('$pinCount / $_maxPins', style: muted),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(atLimit ? 'Limit reached' : 'Mark a location on the map',
-              style: muted),
-          const SizedBox(height: 20),
-          if (atLimit)
-            const LakeRow(
-              icon: LucideIcons.triangleAlert,
-              iconColor: AppColors.error,
-              color: AppColors.row,
-              title: 'Pin Limit Reached',
-              subtitle: 'Remove a pin to add a new one.',
-            )
-          else ...[
-            const LakeLabel('Pin category'),
-            Row(
-              children: [
-                for (final (id, label, icon) in _types)
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(left: id == 'meetup' ? 0 : 8),
+          if (atLimit) ...[
+            const SizedBox(height: 8),
+            Text(
+                'This trip already has $_maxPins pins. Remove one to add another.',
+                style: muted),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              style: LakeButtons.quiet,
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ] else ...[
+            const SizedBox(height: 20),
+            // One block of three equal choices.
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppColors.row,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  for (final (id, label, icon) in _types)
+                    Expanded(
                       child: _TypeChip(
                         label: label,
                         icon: icon,
@@ -147,54 +153,64 @@ class _DropPinSheetState extends State<DropPinSheet> {
                         onTap: () => setState(() => _selectedType = id),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 20),
             AppTextField(
-              label: 'Label *',
-              hintText: 'e.g. Base Camp',
+              label: 'Name',
+              hintText: 'Base camp',
               controller: _labelController,
               maxLength: Validators.maxPinLabelLength,
               validator: Validators.validatePinLabel,
+              textCapitalization: TextCapitalization.sentences,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             AppTextField(
               label: 'Note (optional)',
-              hintText: 'Add extra info...',
+              hintText: 'Anything the group should know',
               controller: _noteController,
               maxLines: 2,
               maxLength: Validators.maxPinNoteLength,
               validator: Validators.validatePinNote,
+              textCapitalization: TextCapitalization.sentences,
             ),
             const SizedBox(height: 20),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(_error!,
+                    style: AppTextStyles.bodyMedium
+                        .copyWith(color: AppColors.error)),
+              ),
             ElevatedButton(
               onPressed: _isLoading ? null : _drop,
               child: _isLoading
                   ? const SizedBox(
                       width: 24,
                       height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: AppColors.onSurface),
                     )
-                  : const Text('Drop Pin'),
+                  : const Text('Drop pin'),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.onSurface,
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
             ),
           ],
-          const SizedBox(height: 4),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.onSurface,
-              minimumSize: const Size.fromHeight(48),
-            ),
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(atLimit ? 'Close' : 'Cancel'),
-          ),
         ],
       ),
     );
   }
 }
 
-/// One pin category. The chosen one is black, the others are grey.
+/// One pin category. The chosen one is black, the others sit on the grey block.
 class _TypeChip extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -215,8 +231,8 @@ class _TypeChip extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? AppColors.onSurface : AppColors.row,
-        borderRadius: BorderRadius.circular(24),
+        color: selected ? AppColors.onSurface : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -225,7 +241,7 @@ class _TypeChip extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 20, color: ink),
+                Icon(icon, size: 18, color: ink),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(label,

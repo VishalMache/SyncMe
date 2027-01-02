@@ -9,10 +9,14 @@ class OfflineBanner extends StatelessWidget {
   final ConnectivityService connectivityService;
   final Widget child;
 
+  /// False on the live map, which has its own notice with more detail.
+  final bool show;
+
   const OfflineBanner({
     super.key,
     required this.connectivityService,
     required this.child,
+    this.show = true,
   });
 
   @override
@@ -25,7 +29,7 @@ class OfflineBanner extends StatelessWidget {
         return Stack(
           children: [
             child,
-            if (!isOnline)
+            if (!isOnline && show)
               Positioned(
                 top: MediaQuery.of(context).padding.top + 4,
                 left: 20,

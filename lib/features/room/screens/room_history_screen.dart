@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/utils/route_utils.dart';
 import '../model/room_member_model.dart';
@@ -54,15 +55,6 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
 
   // Selected member for highlighting
   String? _selectedUserId;
-
-  static const _palette = [
-    Color(0xFFE74C3C), // Red
-    Color(0xFF3498DB), // Blue
-    Color(0xFF2ECC71), // Green
-    Color(0xFF9B59B6), // Purple
-    Color(0xFFF1C40F), // Yellow
-    Color(0xFFE67E22), // Orange
-  ];
 
   @override
   void initState() {
@@ -118,14 +110,14 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
     }
   }
 
-  Color _getColor(String userId) {
-    final index = _tracks.keys.toList().indexOf(userId);
-    return _palette[(index < 0 ? 0 : index) % _palette.length];
-  }
+  /// The same colour this person has everywhere else in the app.
+  Color _getColor(String userId) => AppColors.person(userId);
 
   String _getDisplayName(String userId) {
-    final name = _members[userId]?.displayName?.trim() ?? '';
-    return name.isEmpty ? 'Former member' : name;
+    final member = _members[userId];
+    final name = member?.displayName?.trim() ?? '';
+    if (name.isNotEmpty) return name;
+    return member == null ? 'Former member' : 'Member';
   }
 
   void _togglePlayback() {
@@ -155,10 +147,12 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
 
   String _timeRange(double until) {
     final a = _date(_start), b = _date(until);
-    return '${_two(a.hour)}:${_two(a.minute)} - ${_two(b.hour)}:${_two(b.minute)}';
+    // A trip over midnight says on which day it ended.
+    final nextDay = DateUtils.isSameDay(a, b)
+        ? ''
+        : ' (${DateFormat('d MMM').format(b)})';
+    return '${_two(a.hour)}:${_two(a.minute)} – ${_two(b.hour)}:${_two(b.minute)}$nextDay';
   }
-
-  static String _km(double metres) => '${(metres / 1000).toStringAsFixed(1)} km';
 
   /// The longest route. Adding up all members would count one trip many times.
   double _distance(double until) =>
@@ -171,9 +165,9 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
       await Share.shareXFiles(
         [XFile.fromData(image, mimeType: 'image/png', name: 'route.png')],
         text: 'Our trip on SyncMe: ${widget.roomName}\n'
-            'Distance: ${_km(_distance(_end))}\n'
-            'Time: ${_timeRange(_end)}\n'
-            'Members: ${_tracks.length}',
+            'Distance: ${formatDistance(_distance(_end))}\n'
+            'Time: ${formatDuration(_end - _start)} (${_timeRange(_end)})\n'
+            'People with a route: ${_tracks.length}',
       );
     } catch (e) {
       debugPrint('Snapshot was not shared: $e');
@@ -222,7 +216,7 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
   Widget build(BuildContext context) {
     final hasMap = !_isLoading && _error.isEmpty && _tracks.isNotEmpty;
     return Scaffold(
-      backgroundColor: AppColors.surfaceVariant,
+      backgroundColor: AppColors.background,
       body: Stack(
         children: [
           if (hasMap) ...[
@@ -248,18 +242,18 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
               ),
             ),
             DraggableScrollableSheet(
-              initialChildSize: 0.45,
+              initialChildSize: 0.5,
               minChildSize: 0.15,
               maxChildSize: 0.85,
               builder: (context, scrollController) => Container(
                 decoration: const BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                   boxShadow: lakeShadow,
                 ),
                 child: SingleChildScrollView(
                   controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                  padding: const EdgeInsets.only(bottom: 32),
                   child: _sheet(),
                 ),
               ),
@@ -267,22 +261,36 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
           ] else
             Padding(
               padding: EdgeInsets.only(
-                  top: MediaQuery.of(context).padding.top + 68),
-              child: _isLoading
-                  ? ShimmerLoading.list()
-                  : _error.isNotEmpty
-                      ? ErrorStateWidget(message: _error, onRetry: _load)
-                      : const EmptyState(
-                          icon: LucideIcons.history,
-                          title: 'No Route History',
-                          subtitle:
-                              'Nobody shared a location during this trip, or it is older than 90 days.',
-                        ),
+                  top: MediaQuery.of(context).padding.top + 72),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                    child: Text(widget.roomName,
+                        style: AppTextStyles.displayLarge,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                  Expanded(
+                    child: _isLoading
+                        ? ShimmerLoading.list()
+                        : _error.isNotEmpty
+                            ? ErrorStateWidget(message: _error, onRetry: _load)
+                            : const EmptyState(
+                                icon: LucideIcons.route,
+                                title: 'No route recorded',
+                                subtitle:
+                                    'Nobody shared a location during this trip, or it is older than 90 days.',
+                              ),
+                  ),
+                ],
+              ),
             ),
-          // Round white buttons and the title float over the map.
+          // Back and share float over the map.
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -292,32 +300,12 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
                     onTap: () =>
                         context.canPop() ? context.pop() : context.go('/home'),
                   ),
-                  Flexible(
-                    child: Container(
-                      height: 48,
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      decoration: hasMap
-                          ? BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(24),
-                              boxShadow: lakeShadow,
-                            )
-                          : null,
-                      child: Center(
-                        widthFactor: 1,
-                        child: Text('Route history',
-                            style: AppTextStyles.headlineSmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
-                      ),
+                  if (hasMap)
+                    LakeRoundButton(
+                      icon: LucideIcons.share2,
+                      label: 'Share',
+                      onTap: _shareSnapshot,
                     ),
-                  ),
-                  LakeRoundButton(
-                    icon: LucideIcons.share2,
-                    label: 'Share',
-                    onTap: _shareSnapshot,
-                  ),
                 ],
               ),
             ),
@@ -329,114 +317,162 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
 
   /// What is inside the white sheet: name, numbers, slider and the routes.
   Widget _sheet() {
-    final day = _date(_start);
     final selected = _selectedUserId;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const LakeHandle(),
-        Text(widget.roomName,
-            style: AppTextStyles.headlineMedium,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 4),
-        ValueListenableBuilder<double>(
-          valueListenable: _time,
-          builder: (context, time, _) {
-            final sos = _tracks.values.fold(0, (sum, t) => sum + t.sosAt(time));
-            final minutes = (time - _start) ~/ 60;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                    '${day.day}/${day.month}/${day.year} · ${_timeRange(time)}',
-                    style: AppTextStyles.bodySmall),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    _Stat(label: 'Distance', value: _km(_distance(time))),
-                    _Stat(
-                        label: 'Time',
-                        value: '${minutes ~/ 60}h ${minutes % 60}m'),
-                    _Stat(label: 'Members', value: '${_tracks.length}'),
-                    _Stat(label: 'SOS', value: '$sos', isAlert: sos > 0),
-                  ],
-                ),
-                if (_end > _start)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(
-                      children: [
-                        ValueListenableBuilder<bool>(
-                          valueListenable: _isPlaying,
-                          builder: (context, isPlaying, _) => IconButton(
-                            onPressed: _togglePlayback,
-                            tooltip: isPlaying ? 'Pause' : 'Play',
-                            color: AppColors.onSurface,
-                            constraints: const BoxConstraints(
-                                minWidth: 48, minHeight: 48),
-                            icon: Icon(
-                                isPlaying
-                                    ? LucideIcons.pause
-                                    : LucideIcons.play,
-                                size: 24),
-                          ),
-                        ),
-                        Expanded(
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              activeTrackColor: AppColors.primary,
-                              inactiveTrackColor: AppColors.border,
-                              thumbColor: AppColors.primary,
-                              trackHeight: 4,
-                            ),
-                            child: Slider(
-                              value: time.clamp(_start, _end),
-                              min: _start,
-                              max: _end,
-                              onChanged: (value) => _time.value = value,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            );
-          },
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.roomName,
+                  style: AppTextStyles.headlineMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 2),
+              ValueListenableBuilder<double>(
+                valueListenable: _time,
+                builder: (context, time, _) => _numbers(time),
+              ),
+              const SizedBox(height: 24),
+              Text('Routes', style: AppTextStyles.headlineSmall),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
-        const SizedBox(height: 16),
-        Text(
-            selected == null
-                ? 'Member Routes'
-                : 'Selected route · ${_getDisplayName(selected)}',
-            style: AppTextStyles.headlineMedium,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 12),
         for (final uid in _tracks.keys)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: LakeRow(
-              // The dot has the colour of this member's line on the map.
-              leading: Container(
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                    color: _getColor(uid), shape: BoxShape.circle),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Material(
+              color: selected == uid ? AppColors.tint : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  setState(
+                      () => _selectedUserId = selected == uid ? null : uid);
+                  _fitMap();
+                },
+                child: Semantics(
+                  selected: selected == uid,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: SizedBox(
+                      height: 52,
+                      child: Row(
+                        children: [
+                          // The dot has the colour of this member's line.
+                          Container(
+                            width: 12, height: 12,
+                            decoration: BoxDecoration(
+                                color: _getColor(uid), shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(_getDisplayName(uid),
+                                style: AppTextStyles.bodyLarge
+                                    .copyWith(fontWeight: FontWeight.w600),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                          const SizedBox(width: 12),
+                          // Average speed while moving, stops left out.
+                          Text(
+                              [
+                                if (_tracks[uid]!.averageSpeed case final v?)
+                                  formatSpeed(v),
+                                formatDistance(_tracks[uid]!.metres.last),
+                              ].join(' · '),
+                              style: AppTextStyles.labelLarge
+                                  .copyWith(color: AppColors.onSurface)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              title: _getDisplayName(uid),
-              subtitle: _km(_tracks[uid]!.metres.last),
-              color: selected == uid ? AppColors.tint : AppColors.row,
-              trailing: Icon(
-                  selected == uid ? LucideIcons.check : LucideIcons.chevronRight,
-                  color: AppColors.onSurfaceMuted,
-                  size: 20),
-              onTap: () {
-                setState(
-                    () => _selectedUserId = selected == uid ? null : uid);
-                _fitMap();
-              },
+            ),
+          ),
+        if (_members.keys.where((id) => !_tracks.containsKey(id)).length
+            case final silent when silent > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Text(
+                silent == 1
+                    ? '1 member did not share a location.'
+                    : '$silent members did not share a location.',
+                style: AppTextStyles.bodySmall),
+          ),
+      ],
+    );
+  }
+
+  /// The date, the numbers and the playback row for one moment of the trip.
+  Widget _numbers(double time) {
+    final sos = _tracks.values.fold(0, (sum, t) => sum + t.sosAt(time));
+    const line = SizedBox(
+        height: 36,
+        child: VerticalDivider(
+            width: 25, thickness: 1, color: AppColors.border));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+            '${DateFormat('d MMM y').format(_date(_start))} · ${_timeRange(time)}',
+            style: AppTextStyles.bodySmall),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            _Stat(label: 'Distance', value: formatDistance(_distance(time))),
+            line,
+            _Stat(label: 'Time', value: formatDuration(time - _start)),
+            line,
+            _Stat(label: 'People', value: '${_tracks.length}'),
+            line,
+            _Stat(label: 'SOS', value: '$sos', isAlert: sos > 0),
+          ],
+        ),
+        if (_end > _start)
+          Padding(
+            padding: const EdgeInsets.only(top: 20),
+            child: Row(
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: _isPlaying,
+                  builder: (context, isPlaying, _) => IconButton(
+                    onPressed: _togglePlayback,
+                    tooltip: isPlaying ? 'Pause' : 'Play',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.onSurface,
+                      foregroundColor: Colors.white,
+                      fixedSize: const Size.square(48),
+                    ),
+                    icon: Icon(
+                        isPlaying ? LucideIcons.pause : LucideIcons.play,
+                        size: 20),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: AppColors.onSurface,
+                      inactiveTrackColor: AppColors.border,
+                      thumbColor: AppColors.signal,
+                      overlayColor: AppColors.row,
+                      trackHeight: 4,
+                    ),
+                    child: Slider(
+                      value: time.clamp(_start, _end),
+                      min: _start,
+                      max: _end,
+                      onChanged: (value) => _time.value = value,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
       ],
@@ -444,7 +480,7 @@ class _RoomHistoryScreenState extends State<RoomHistoryScreen> {
   }
 }
 
-/// One number with a small word under it.
+/// One big number with a small word under it.
 class _Stat extends StatelessWidget {
   final String label;
   final String value;
@@ -460,10 +496,14 @@ class _Stat extends StatelessWidget {
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
             child: Text(value,
-                style: AppTextStyles.headlineMedium
-                    .copyWith(color: isAlert ? AppColors.error : null)),
+                maxLines: 1,
+                style: AppTextStyles.displayMedium.copyWith(
+                    fontSize: 22,
+                    color: isAlert ? AppColors.error : null)),
           ),
+          const SizedBox(height: 2),
           Text(label, style: AppTextStyles.bodySmall, maxLines: 1),
         ],
       ),

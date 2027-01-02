@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
@@ -12,7 +11,6 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/nearby_service.dart';
 import '../../../core/services/room_channel_service.dart';
 import '../../../core/trip/trip_cubit.dart';
-import '../../../core/widgets/lake.dart';
 import '../model/pin_state.dart';
 import '../model/room_member_model.dart';
 import '../model/shared_pin_model.dart';
@@ -99,6 +97,24 @@ class MapState extends Equatable {
   });
 
   int get pinCount => pins.length;
+
+  /// Last known position of every member who shares one, by user id.
+  Map<String, LatLng> get positions {
+    final found = <String, LatLng>{};
+    for (final e in rawLocations.entries) {
+      final lat = ((e.value as Map)['latitude'] as num?)?.toDouble();
+      final lng = ((e.value as Map)['longitude'] as num?)?.toDouble();
+      if (lat != null && lng != null) found[e.key] = LatLng(lat, lng);
+    }
+    return found;
+  }
+
+  /// Everything "See everyone" has to fit: members, the user, and the pins.
+  List<LatLng> get fitPoints => [
+        ...positions.values,
+        ?myLatLng,
+        for (final p in pins.values) LatLng(p.latitude, p.longitude),
+      ];
 
   /// Members whose position is up to date.
   int get liveCount => rawLocations.values
@@ -310,12 +326,12 @@ class MapBloc extends Bloc<MapEvent, MapState> {
       currentUid: _currentUid,
     );
 
-    final look = '$displayName|$avatarUrl|$pinState|$isPaused|$isSos|'
+    final look = '$userId|$displayName|$avatarUrl|$pinState|$isPaused|$isSos|'
         '${batteryPct <= 20 ? 0 : batteryPct <= 50 ? 1 : 2}';
     final icon = _iconCache[look] ??= await _buildMarkerBitmap(
       displayName: displayName,
       avatarUrl: avatarUrl,
-      fallback: LakeArt.avatar(userId),
+      personColor: AppColors.person(userId),
       pinState: pinState,
       isPaused: isPaused,
       isSos: isSos,
@@ -337,29 +353,21 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     );
   }
 
-  // ── Ring colour per pin state ─────────────────────────────────────────────
-  // Red is only for SOS. A low battery is amber with a small red dot.
-  Color _ringColor(PinState state, bool isPaused, int batteryPct) {
-    switch (state) {
-      case PinState.self:
-        return AppColors.primary;
-      case PinState.sos:
-        return AppColors.error;
-      case PinState.offline:
-        return const Color(0xFF9AA1A9);
-      case PinState.other:
-        if (isPaused) return const Color(0xFF6B7280);
-        if (batteryPct <= 20) return const Color(0xFFF39C12);
-        return AppColors.success;
-    }
-  }
+  // ── Ring colour ──────────────────────────────────────────────────────────
+  // A member keeps their own colour. Grey = no signal, red = SOS only.
+  Color _ringColor(PinState state, Color person) => switch (state) {
+        PinState.self => AppColors.onSurface,
+        PinState.sos => AppColors.error,
+        PinState.offline => const Color(0xFF9AA1A9),
+        PinState.other => person,
+      };
 
   // ── Draw full marker bitmap via dart:ui canvas ────────────────────────────
   // Photo in a coloured ring, a white pointer, and a white name label.
   Future<BitmapDescriptor> _buildMarkerBitmap({
     required String displayName,
     String? avatarUrl,
-    required String fallback,
+    required Color personColor,
     required PinState pinState,
     required bool isPaused,
     required bool isSos,
@@ -377,7 +385,7 @@ class MapBloc extends Bloc<MapEvent, MapState> {
     const double tipY = 75.0;
     const double labelTop = 79.0;
 
-    final ring = _ringColor(pinState, isPaused, batteryPct);
+    final ring = _ringColor(pinState, personColor);
 
     // ── 1. Label text ────────────────────────────────────────────────────────
     final labelText = _labelText(displayName, pinState, isPaused);
@@ -386,7 +394,7 @@ class MapBloc extends Bloc<MapEvent, MapState> {
         text: labelText,
         style: TextStyle(
           fontFamily: AppTextStyles.title,
-          color: pinState == PinState.sos ? AppColors.error : AppColors.onSurface,
+          color: Colors.white,
           fontSize: labelFontSize,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.4,
@@ -422,22 +430,6 @@ class MapBloc extends Bloc<MapEvent, MapState> {
             avatarImage = frame.image;
             _avatarCache[avatarUrl] = avatarImage;
           }
-        } catch (_) {}
-      }
-    }
-    // No photo: one of the illustrated faces of the app.
-    if (avatarImage == null) {
-      avatarImage = _avatarCache[fallback];
-      if (avatarImage == null) {
-        try {
-          final data = await rootBundle.load(fallback);
-          final codec = await ui.instantiateImageCodec(
-            data.buffer.asUint8List(),
-            targetWidth: (avatarR * 2).toInt(),
-            targetHeight: (avatarR * 2).toInt(),
-          );
-          avatarImage = (await codec.getNextFrame()).image;
-          _avatarCache[fallback] = avatarImage;
         } catch (_) {}
       }
     }
@@ -537,7 +529,11 @@ class MapBloc extends Bloc<MapEvent, MapState> {
         ..color = Colors.black.withAlpha(40)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
     );
-    canvas.drawRRect(labelRect, Paint()..color = Colors.white);
+    canvas.drawRRect(
+        labelRect,
+        Paint()
+          ..color =
+              pinState == PinState.sos ? AppColors.error : AppColors.onSurface);
     tp.paint(canvas,
         Offset(labelLeft + labelPaddingH, labelTop + (labelH - tp.height) / 2));
 

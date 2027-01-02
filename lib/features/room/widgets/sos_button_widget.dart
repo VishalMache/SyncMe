@@ -1,4 +1,3 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/constants/app_colors.dart';
@@ -20,9 +19,11 @@ class SosButtonWidget extends StatelessWidget {
   /// Called after the SOS went out, for example to open the live map.
   final VoidCallback? onSent;
   const SosButtonWidget(
-      {super.key, required this.room, this.size = 74, this.onSent});
+      {super.key, required this.room, this.size = 56, this.onSent});
 
   void _trigger(BuildContext context) {
+    // The map can close during the countdown, for example when the trip ends.
+    if (!context.mounted) return;
     final auth = context.read<AuthBloc>().state;
     if (auth is! AuthAuthenticated) return;
     final position = context.read<TripCubit>().state.position;
@@ -46,7 +47,7 @@ class SosButtonWidget extends StatelessWidget {
       yes: 'I am safe',
       no: 'Keep SOS on',
     );
-    if (safe) bloc.add(const SosCancelRequested());
+    if (safe && !bloc.isClosed) bloc.add(const SosCancelRequested());
   }
 
   @override
@@ -58,32 +59,38 @@ class SosButtonWidget extends StatelessWidget {
         return Semantics(
           button: true,
           label: raised ? 'Cancel SOS' : 'Send SOS',
-          child: GestureDetector(
-            onTap: cancelling
-                ? null
-                : () => raised
-                    ? _cancel(context)
-                    : SosConfirmationSheet.show(context,
-                        onTrigger: () => _trigger(context)),
-            child: Container(
-              width: size,
-              height: size,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: raised ? Colors.white : _red,
-                border: Border.all(color: raised ? _red : Colors.white, width: 4),
-                boxShadow: lakeShadow,
-              ),
-              child: cancelling
-                  ? const CircularProgressIndicator(color: _red)
-                  : raised
-                      ? Icon(LucideIcons.x, color: _red, size: size * 0.46)
-                      : Text('SOS',
-                          style: AppTextStyles.headlineMedium.copyWith(
-                              color: Colors.white,
+          child: Material(
+            color: raised ? Colors.white : _red,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: raised
+                  ? const BorderSide(color: _red, width: 2)
+                  : BorderSide.none,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: cancelling
+                  ? null
+                  : () => raised
+                      ? _cancel(context)
+                      : SosConfirmationSheet.show(context,
+                          onTrigger: () => _trigger(context)),
+              child: SizedBox(
+                width: size + 20,
+                height: size,
+                child: Center(
+                  child: cancelling
+                      ? const SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(
+                              color: _red, strokeWidth: 3))
+                      : Text(raised ? 'Cancel' : 'SOS',
+                          style: AppTextStyles.labelLarge.copyWith(
+                              color: raised ? _red : Colors.white,
                               fontWeight: FontWeight.w800,
-                              fontSize: size * 0.26)),
+                              fontSize: raised ? 14 : 17)),
+                ),
+              ),
             ),
           ),
         );

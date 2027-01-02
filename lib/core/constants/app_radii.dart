@@ -20,12 +20,12 @@ class AppRadii {
       BorderRadius.all(Radius.circular(full));
 
   // Lake design kit
-  static const BorderRadius borderRow = BorderRadius.all(Radius.circular(19));
-  static const BorderRadius borderInput = BorderRadius.all(Radius.circular(17));
+  static const BorderRadius borderRow = BorderRadius.all(Radius.circular(16));
+  static const BorderRadius borderInput = BorderRadius.all(Radius.circular(14));
 
   // Bottom sheet top corners only
   static const BorderRadius bottomSheet = BorderRadius.only(
-    topLeft: Radius.circular(30),
-    topRight: Radius.circular(30),
+    topLeft: Radius.circular(28),
+    topRight: Radius.circular(28),
   );
 }

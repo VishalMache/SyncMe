@@ -6,7 +6,7 @@ import '../constants/app_text_styles.dart';
 import '../services/connectivity_service.dart';
 import '../services/nearby_service.dart';
 
-/// Soft yellow box with an icon and one line about the connection.
+/// Slim yellow strip with an icon and one line about the connection.
 class LakeNotice extends StatelessWidget {
   final IconData icon;
   final String text;
@@ -14,19 +14,20 @@ class LakeNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFEDB4),
+          color: AppColors.notice,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: AppColors.onSurface, size: 18),
-            const SizedBox(width: 10),
+            Icon(icon, color: AppColors.onSurface, size: 16),
+            const SizedBox(width: 8),
             Flexible(
               child: Text(text,
-                  style: AppTextStyles.bodyMedium,
+                  style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.onSurface, fontWeight: FontWeight.w600),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis),
             ),
@@ -56,7 +57,7 @@ class NetworkStatusBanner extends StatelessWidget {
               width: double.infinity,
               child: LakeNotice(
                   icon: LucideIcons.signalLow,
-                  text: 'POOR SIGNAL — Syncing may be slow'),
+                  text: 'Poor signal — Syncing may be slow'),
             );
           case NetworkQuality.offline:
             // Offline: say if other phones are near over Bluetooth.
@@ -71,10 +72,10 @@ class NetworkStatusBanner extends StatelessWidget {
                       ? LakeNotice(
                           icon: LucideIcons.bluetoothConnected,
                           text:
-                              'OFFLINE — $peers peer${peers > 1 ? 's' : ''} nearby')
+                              'Offline — $peers peer${peers > 1 ? 's' : ''} nearby')
                       : const LakeNotice(
                           icon: LucideIcons.bluetoothSearching,
-                          text: 'OFFLINE — Your route is saved on this phone'),
+                          text: 'Offline — Your route is saved on this phone'),
                 );
               },
             );

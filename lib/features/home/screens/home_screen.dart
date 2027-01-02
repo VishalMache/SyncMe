@@ -1,6 +1,7 @@
 // lib/features/home/screens/home_screen.dart
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -28,15 +29,25 @@ class _HomeScreenState extends State<HomeScreen> {
   late final GoRouterDelegate _routes;
   bool _wasHome = true;
   List<RoomModel> _recentRooms = [];
+  // The last list that loaded. A failed action must not empty the screen.
+  List<GroupModel> _groups = [];
+  // True while a trip code is checked by the server.
+  bool _joining = false;
   GoogleMapController? _map;
   // True when the user already allowed the location. Home never asks itself.
   bool _showMe = false;
+  String? _mapStyle;
+  // Part of the screen that the sheet covers before the user pulls it up.
+  static const _rest = 0.5;
 
   @override
   void initState() {
     super.initState();
     _reload();
     _showMyPosition(ask: false);
+    rootBundle.loadString('assets/map_style_silver.json').then((style) {
+      if (mounted) setState(() => _mapStyle = style);
+    });
     _routes = GoRouter.of(context).routerDelegate..addListener(_onRoute);
   }
 
@@ -92,38 +103,36 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  String _getGreeting() {
-    final hour = DateTime.now().hour;
-    if (hour < 5)  return 'Rest up';
-    if (hour < 12) return 'Good morning';
-    if (hour < 14) return 'Fuel up';
-    if (hour < 17) return 'Good afternoon';
-    if (hour < 20) return 'Good evening';
-    return 'Night hiker';
-  }
-
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     return Scaffold(
-      backgroundColor: AppColors.surfaceVariant,
+      backgroundColor: AppColors.background,
       body: MultiBlocListener(
         listeners: [
           BlocListener<RoomBloc, RoomState>(
             listener: (context, state) {
               if (state is MyRecentRoomsLoaded) {
                 setState(() => _recentRooms = state.rooms);
+              } else if (_joining &&
+                  (state is RoomJoined || state is RoomError)) {
+                setState(() => _joining = false);
               }
             },
           ),
           BlocListener<GroupBloc, GroupState>(
             listener: (context, state) {
-              if (state is GroupLeft) {
+              if (state is GroupsLoaded) {
+                setState(() => _groups = state.groups);
+              } else if (state is GroupLeft) {
                 context.read<GroupBloc>().add(const GroupsLoadRequested());
               } else if (state is GroupDeleted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Group deleted successfully!')),
-                );
+                // The group page says it itself when it is the one on screen.
+                if (ModalRoute.of(context)?.isCurrent == true) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Group deleted successfully')),
+                  );
+                }
                 context.read<GroupBloc>().add(const GroupsLoadRequested());
               }
             },
@@ -138,9 +147,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       const LatLng(20, 78),
                   zoom: context.read<TripCubit>().state.position == null ? 4 : 15,
                 ),
+                style: _mapStyle,
                 // Keeps the Google logo and the user above the sheet.
                 padding: EdgeInsets.only(
-                    top: media.padding.top + 64, bottom: media.size.height * 0.55),
+                    top: media.padding.top + 64, bottom: media.size.height * _rest),
                 onMapCreated: (controller) => _map = controller,
                 myLocationEnabled: _showMe,
                 myLocationButtonEnabled: false,
@@ -150,18 +160,22 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             Positioned(
-              top: media.padding.top + 12, left: 20, right: 20,
+              top: media.padding.top + 12, left: 16, right: 16,
               child: Row(
                 children: [
-                  const LakeBrand(),
-                  const Spacer(),
                   _buildAvatar(context),
+                  const Spacer(),
+                  LakeRoundButton(
+                    icon: LucideIcons.messageCircle,
+                    label: 'Chats',
+                    onTap: () => context.push('/chat'),
+                  ),
                 ],
               ),
             ),
             Positioned(
-              right: 20,
-              bottom: media.size.height * 0.55 + 16,
+              right: 16,
+              bottom: media.size.height * _rest + 16,
               child: LakeRoundButton(
                 icon: LucideIcons.locateFixed,
                 label: 'Show my position',
@@ -169,20 +183,19 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             DraggableScrollableSheet(
-              initialChildSize: 0.55,
-              minChildSize: 0.55,
-              maxChildSize: 0.9,
+              initialChildSize: _rest,
+              minChildSize: _rest,
+              maxChildSize: 0.92,
               snap: true,
               builder: (context, scroll) => Container(
                 decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                   boxShadow: lakeShadow,
                 ),
                 child: ListView(
                   controller: scroll,
-                  // Leaves room for the floating navigation bar.
-                  padding: EdgeInsets.fromLTRB(20, 0, 20, media.padding.bottom + 104),
+                  padding: EdgeInsets.fromLTRB(20, 0, 20, media.padding.bottom + 24),
                   children: [
                     const LakeHandle(),
                     _buildTrip(context),
@@ -192,37 +205,48 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            Positioned(
-              left: 16, right: 16, bottom: media.padding.bottom + 14,
-              child: _buildNav(context),
-            ),
           ],
         ),
       ),
     );
   }
 
+  /// The user's picture opens the profile, where the settings are too.
   Widget _buildAvatar(BuildContext context) {
     return BlocBuilder<ProfileBloc, ProfileState>(
       builder: (context, state) {
-        String? avatarUrl;
-        if (state is ProfileLoaded) avatarUrl = state.user.avatarUrl;
-        if (state is ProfileUpdating) avatarUrl = state.user.avatarUrl;
-        final uid = Supabase.instance.client.auth.currentUser?.id;
+        final user = switch (state) {
+          ProfileLoaded(:final user) => user,
+          ProfileUpdating(:final user) => user,
+          ProfileUpdateSuccess(:final user) => user,
+          ProfileError(:final user) => user,
+          _ => null,
+        };
         return Semantics(
           button: true,
-          label: 'Profile',
-          child: GestureDetector(
-            onTap: () => context.push('/profile'),
-            child: Container(
-              width: 50, height: 50,
-              padding: const EdgeInsets.all(3),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: lakeShadow,
-              ),
-              child: ClipOval(child: LakeArt.image(avatarUrl, LakeArt.avatar(uid))),
+          label: 'Profile and settings',
+          child: Container(
+            decoration: const BoxDecoration(
+                shape: BoxShape.circle, boxShadow: lakeShadow),
+            child: Stack(
+              children: [
+                LakeAvatar(
+                  url: user?.avatarUrl,
+                  id: Supabase.instance.client.auth.currentUser?.id,
+                  name: user?.displayName,
+                  size: 48,
+                  ring: Colors.white,
+                ),
+                // Above the picture, so the ripple shows on it.
+                Positioned.fill(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(onTap: () => context.push('/profile')),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -230,13 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  String _firstName(ProfileState state) {
-    if (state is ProfileLoaded) return state.user.displayName.split(' ').first;
-    if (state is ProfileUpdating) return state.user.displayName.split(' ').first;
-    return '';
-  }
-
-  // ── LIVE TRIP, OR A GREETING ──
+  // ── LIVE TRIP, OR THE START ──
   Widget _buildTrip(BuildContext context) {
     return BlocBuilder<TripCubit, TripState>(
       builder: (context, state) {
@@ -245,75 +263,73 @@ class _HomeScreenState extends State<HomeScreen> {
             _recentRooms.where((r) => r.status == RoomStatus.active).firstOrNull;
         final roomId = trip?.roomId ?? live?.id;
         if (roomId == null) {
-          return BlocBuilder<ProfileBloc, ProfileState>(
-            builder: (context, profile) {
-              final name = _firstName(profile);
-              return Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 14),
-                child: Text(
-                  name.isEmpty ? _getGreeting() : '${_getGreeting()}, $name',
-                  style: AppTextStyles.headlineMedium,
+          return Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Where is everyone?',
+                    style: AppTextStyles.displayLarge),
+                const SizedBox(height: 6),
+                Text('Start a trip in a group to see each other on one map.',
+                    style: AppTextStyles.bodyLarge
+                        .copyWith(color: AppColors.onSurfaceMuted)),
+              ],
+            ),
+          );
+        }
+        final groupId =
+            _recentRooms.where((r) => r.id == roomId).firstOrNull?.groupId;
+        final group = _groups.where((g) => g.id == groupId).firstOrNull?.name;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 24),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: AppColors.row,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 8, height: 8,
+                    decoration: const BoxDecoration(
+                        color: AppColors.success, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    trip != null ? 'Sharing your location' : 'Live trip',
+                    style: AppTextStyles.labelMedium
+                        .copyWith(color: AppColors.success),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                trip?.roomName ?? live!.name,
+                style: AppTextStyles.displayLarge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (group != null)
+                Text(
+                  group,
+                  style: AppTextStyles.bodyLarge
+                      .copyWith(color: AppColors.onSurfaceMuted),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-              );
-            },
-          );
-        }
-        final groups = context.watch<GroupBloc>().state;
-        final groupId =
-            _recentRooms.where((r) => r.id == roomId).firstOrNull?.groupId;
-        final group = groups is GroupsLoaded
-            ? groups.groups.where((g) => g.id == groupId).firstOrNull?.name
-            : null;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              trip != null ? '•  Sharing location' : '•  Live trip',
-              style: AppTextStyles.labelLarge.copyWith(color: AppColors.success),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        trip?.roomName ?? live!.name,
-                        style: AppTextStyles.displayLarge,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (group != null)
-                        Text(
-                          group,
-                          style: AppTextStyles.bodyLarge
-                              .copyWith(color: AppColors.onSurfaceMuted),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: () => context.push('/room/$roomId/map'),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                  ),
-                  icon: const Icon(LucideIcons.arrowUpRight, size: 20),
-                  label: const Text('Open map'),
-                ),
-              ],
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Divider(height: 1),
-            ),
-          ],
+              const SizedBox(height: 18),
+              ElevatedButton.icon(
+                onPressed: () => context.push('/room/$roomId/map'),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(LucideIcons.arrowRight, size: 20),
+                label: const Text('Open map'),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -324,51 +340,65 @@ class _HomeScreenState extends State<HomeScreen> {
     return BlocBuilder<GroupBloc, GroupState>(
       buildWhen: (previous, current) => ModalRoute.of(context)?.isCurrent == true,
       builder: (context, state) {
-        if (state is GroupLoading) {
+        // The spinner only when there is no list to keep on screen.
+        if (state is GroupLoading && _groups.isEmpty) {
           return const SizedBox(
             height: 120,
             child: Center(
                 child: CircularProgressIndicator(color: AppColors.primary)),
           );
         }
-        final groups = state is GroupsLoaded ? state.groups : const <GroupModel>[];
+        final groups = state is GroupsLoaded ? state.groups : _groups;
+        // With no group yet, "New group" is the one thing to do.
+        final actions = Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () => context.push('/group/create'),
+                style: groups.isEmpty ? null : LakeButtons.dark,
+                icon: const Icon(LucideIcons.plus, size: 20),
+                label: const Text('New group'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: _joining ? null : () => _showJoinSheet(context),
+                style: LakeButtons.quiet,
+                child: _joining
+                    ? const SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.5, color: AppColors.onSurface))
+                    : const Text('Join with code'),
+              ),
+            ),
+          ],
+        );
         if (groups.isEmpty) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              actions,
+              const SizedBox(height: 4),
               Row(
                 children: [
                   Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () => context.push('/group/create'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.onSurface,
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(LucideIcons.plus, size: 20),
-                      label: const Text('Create Group'),
-                    ),
+                    child: Text(
+                        'Got a code from a friend? Tap Join with code.',
+                        style: AppTextStyles.bodySmall
+                            .copyWith(color: AppColors.onSurfaceMuted)),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(27),
-                        boxShadow: lakeShadow,
-                      ),
-                      child: OutlinedButton.icon(
-                        onPressed: () => _showJoinSheet(context),
-                        icon: const Icon(LucideIcons.scanLine, size: 20),
-                        label: const Text('Join'),
-                      ),
-                    ),
-                  ),
+                  IconButton(
+                  tooltip: 'Refresh',
+                  onPressed: _reload,
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  icon: const Icon(LucideIcons.refreshCw,
+                      size: 18, color: AppColors.onSurfaceMuted),
+                ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text('Create your first group or join a trip with a code.',
-                  style: AppTextStyles.bodyLarge
-                      .copyWith(color: AppColors.onSurfaceMuted)),
             ],
           );
         }
@@ -378,7 +408,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Row(
               children: [
                 const Expanded(
-                    child: Text('My groups', style: AppTextStyles.headlineMedium)),
+                    child: Text('Groups', style: AppTextStyles.headlineMedium)),
                 TextButton(
                   onPressed: () => _showManageGroupsSheet(context, groups),
                   style: TextButton.styleFrom(
@@ -388,38 +418,37 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   child: const Text('Manage'),
                 ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Refresh',
+                  onPressed: _reload,
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  icon: const Icon(LucideIcons.refreshCw,
+                      size: 18, color: AppColors.onSurfaceMuted),
+                ),
               ],
             ),
-            SizedBox(
-              height: 104,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                children: [
-                  for (final group in groups)
-                    _Tile(
-                      label: group.name,
-                      image: LakeArt.image(group.avatarUrl, LakeArt.cover(group.id)),
-                      onTap: () async {
-                        await context.push('/group/${group.id}');
-                        if (context.mounted) {
-                          context.read<GroupBloc>().add(const GroupsLoadRequested());
-                        }
-                      },
-                    ),
-                  _Tile(
-                    label: 'Create',
-                    icon: LucideIcons.plus,
-                    onTap: () => context.push('/group/create'),
-                  ),
-                  _Tile(
-                    label: 'Join',
-                    icon: LucideIcons.scanLine,
-                    onTap: () => _showJoinSheet(context),
-                  ),
-                ],
+            for (final group in groups)
+              _Line(
+                leading: SizedBox.square(
+                  dimension: 44,
+                  child: LakeCover(
+                      url: group.avatarUrl,
+                      id: group.id,
+                      name: group.name,
+                      radius: 14),
+                ),
+                title: group.name,
+                onTap: () async {
+                  await context.push('/group/${group.id}');
+                  if (context.mounted) {
+                    context.read<GroupBloc>().add(const GroupsLoadRequested());
+                  }
+                },
               ),
-            ),
+            const SizedBox(height: 16),
+            actions,
           ],
         );
       },
@@ -428,73 +457,51 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ── RECENT TRIPS ──
   Widget _buildTrips(BuildContext context) {
+    if (_recentRooms.isEmpty) return const SizedBox();
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const SizedBox(height: 28),
+        const Text('Recent trips', style: AppTextStyles.headlineMedium),
+        const SizedBox(height: 4),
         for (final trip in _recentRooms.take(3))
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: _TripRow(
-              room: trip,
-              onReturn: () {
-                if (mounted) {
-                  context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
-                }
-              },
+          _Line(
+            leading: SizedBox.square(
+              dimension: 44,
+              child: Center(
+                child: Container(
+                  width: 12, height: 12,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: trip.status == RoomStatus.active
+                        ? AppColors.success
+                        : Colors.transparent,
+                    border: Border.all(
+                        width: 2,
+                        color: trip.status == RoomStatus.active
+                            ? AppColors.success
+                            : AppColors.onSurfaceMuted),
+                  ),
+                ),
+              ),
             ),
+            title: trip.name,
+            meta: trip.status == RoomStatus.active
+                ? 'Live'
+                : trip.status == RoomStatus.pending
+                    ? 'Not started'
+                    : 'Ended',
+            metaColor: trip.status == RoomStatus.active
+                ? AppColors.success
+                : AppColors.onSurfaceMuted,
+            onTap: () async {
+              await context.push('/room/${trip.id}');
+              if (context.mounted) {
+                context.read<RoomBloc>().add(const MyRecentRoomsLoadRequested());
+              }
+            },
           ),
       ],
-    );
-  }
-
-  // ── FLOATING NAVIGATION ──
-  Widget _buildNav(BuildContext context) {
-    Widget item(IconData icon, String label, String route) => Expanded(
-          child: Tooltip(
-            message: label,
-            child: InkResponse(
-              onTap: () => context.push(route),
-              child: SizedBox(
-                height: 48,
-                child: Icon(icon,
-                    color: AppColors.onSurface, size: 24, semanticLabel: label),
-              ),
-            ),
-          ),
-        );
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: lakeShadow,
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Row(
-          children: [
-            Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              decoration: BoxDecoration(
-                color: AppColors.tint,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(
-                children: [
-                  const Icon(LucideIcons.house, color: AppColors.tintText, size: 24),
-                  const SizedBox(width: 8),
-                  Text('Home',
-                      style: AppTextStyles.labelLarge
-                          .copyWith(color: AppColors.tintText)),
-                ],
-              ),
-            ),
-            item(LucideIcons.messagesSquare, 'Chats', '/chat'),
-            item(LucideIcons.settings, 'Settings', '/settings'),
-            item(LucideIcons.userRound, 'Profile', '/profile'),
-          ],
-        ),
-      ),
     );
   }
 
@@ -506,13 +513,13 @@ class _HomeScreenState extends State<HomeScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Join', style: AppTextStyles.headlineMedium),
+          Text('Join with code', style: AppTextStyles.headlineMedium),
           const SizedBox(height: 16),
           for (final isGroup in [true, false]) ...[
             LakeRow(
               color: AppColors.row,
               icon: isGroup ? LucideIcons.users : LucideIcons.ticket,
-              title: isGroup ? 'Join a Group' : 'Join a Trip',
+              title: isGroup ? 'Join a group' : 'Join a trip',
               subtitle:
                   isGroup ? 'Enter a group invite code' : 'Enter a trip code',
               trailing: const Icon(LucideIcons.chevronRight,
@@ -530,67 +537,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showCodeInputDialog(BuildContext context, {required bool isGroup}) {
-    final controller = TextEditingController();
-    final formKey = GlobalKey<FormState>();
     showLakeSheet<void>(
       context,
-      builder: (sheetContext) => Form(
-        key: formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(isGroup ? 'Join Group' : 'Join Trip',
-                style: AppTextStyles.headlineMedium),
-            const SizedBox(height: 8),
-            Text(
-              isGroup
-                  ? 'Enter the 6-character group invite code.'
-                  : 'Enter the 6-character trip code.',
-              style: AppTextStyles.bodyLarge
-                  .copyWith(color: AppColors.onSurfaceMuted),
-            ),
-            const SizedBox(height: 20),
-            AppTextField(
-              label: 'Invite Code',
-              controller: controller,
-              hintText: isGroup ? 'ABC123' : 'XYZ789',
-              validator: isGroup
-                  ? Validators.validateInviteCode
-                  : Validators.validateRoomCode,
-              textCapitalization: TextCapitalization.characters,
-              maxLength: 6,
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    style: LakeButtons.quiet,
-                    onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text('Cancel'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      if (!formKey.currentState!.validate()) return;
-                      final code = controller.text.trim().toUpperCase();
-                      Navigator.pop(sheetContext);
-                      if (isGroup) {
-                        context.read<GroupBloc>().add(GroupJoinByCodeRequested(code));
-                      } else {
-                        context.read<RoomBloc>().add(RoomJoinByCodeRequested(code));
-                      }
-                    },
-                    child: const Text('Join'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+      builder: (_) => _JoinCodeForm(
+        isGroup: isGroup,
+        onJoin: (code) {
+          if (!mounted) return;
+          if (isGroup) {
+            context.read<GroupBloc>().add(GroupJoinByCodeRequested(code));
+          } else {
+            setState(() => _joining = true);
+            context.read<RoomBloc>().add(RoomJoinByCodeRequested(code));
+          }
+        },
       ),
     );
   }
@@ -604,7 +563,7 @@ class _HomeScreenState extends State<HomeScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Manage Groups', style: AppTextStyles.headlineMedium),
+          Text('Manage groups', style: AppTextStyles.headlineMedium),
           const SizedBox(height: 16),
           if (groups.isEmpty)
             Padding(
@@ -625,8 +584,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   : AppColors.primary,
               title: group.name,
               subtitle: group.ownerId == currentUid
-                  ? 'Owner · Delete Group'
-                  : 'Member · Leave Group',
+                  ? 'You own it · Delete group'
+                  : 'Leave group',
               trailing: const Icon(LucideIcons.chevronRight,
                   color: AppColors.onSurfaceMuted, size: 20),
               onTap: () {
@@ -648,7 +607,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _confirmDeleteGroup(BuildContext context, GroupModel group) async {
     final yes = await lakeConfirm(
       context,
-      title: 'Delete Group',
+      title: 'Delete group',
       text: 'Are you sure you want to delete "${group.name}"? This action cannot be undone.',
       yes: 'Delete',
       danger: true,
@@ -660,7 +619,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _confirmLeaveGroup(BuildContext context, GroupModel group) async {
     final yes = await lakeConfirm(
       context,
-      title: 'Leave Group',
+      title: 'Leave group',
       text: 'Are you sure you want to leave "${group.name}"?',
       yes: 'Leave',
     );
@@ -672,92 +631,133 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Square picture or icon with a name below it.
-class _Tile extends StatelessWidget {
-  final String label;
-  final Widget? image;
-  final IconData? icon;
+/// Plain list row with a line under it: picture, name, and a short state.
+class _Line extends StatelessWidget {
+  final Widget leading;
+  final String title;
+  final String? meta;
+  final Color metaColor;
   final VoidCallback onTap;
-  const _Tile({required this.label, this.image, this.icon, required this.onTap});
+  const _Line({
+    required this.leading,
+    required this.title,
+    this.meta,
+    this.metaColor = AppColors.onSurfaceMuted,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 84,
-          child: Column(
-            children: [
-              Container(
-                width: 72, height: 72,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: AppColors.tint,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: image ??
-                    Icon(icon, color: AppColors.primary, size: 28),
-              ),
-              const SizedBox(height: 8),
-              Text(label,
-                  style: AppTextStyles.labelMedium
-                      .copyWith(color: AppColors.onSurface),
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 64),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+        ),
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(title,
+                  style: AppTextStyles.headlineSmall.copyWith(fontSize: 16),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis),
+            ),
+            if (meta != null) ...[
+              const SizedBox(width: 8),
+              Text(meta!,
+                  style: AppTextStyles.bodySmall.copyWith(color: metaColor)),
             ],
-          ),
+            const SizedBox(width: 4),
+            const Icon(LucideIcons.chevronRight,
+                color: AppColors.onSurfaceMuted, size: 20),
+          ],
         ),
       ),
     );
   }
 }
 
-class _TripRow extends StatelessWidget {
-  final RoomModel room;
-  final VoidCallback? onReturn;
-  const _TripRow({required this.room, this.onReturn});
+/// The code field of the join sheet. It owns its text controller.
+class _JoinCodeForm extends StatefulWidget {
+  final bool isGroup;
+  final ValueChanged<String> onJoin;
+  const _JoinCodeForm({required this.isGroup, required this.onJoin});
+
+  @override
+  State<_JoinCodeForm> createState() => _JoinCodeFormState();
+}
+
+class _JoinCodeFormState extends State<_JoinCodeForm> {
+  final _controller = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final code = _controller.text.trim().toUpperCase();
+    Navigator.pop(context);
+    widget.onJoin(code);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isActive = room.status == 'active';
-    final isPending = room.status == 'pending';
-    return Material(
-      color: AppColors.row,
-      borderRadius: BorderRadius.circular(19),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(19),
-        onTap: () async {
-          await context.push('/room/${room.id}');
-          onReturn?.call();
-        },
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
+    final isGroup = widget.isGroup;
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(isGroup ? 'Join a group' : 'Join a trip',
+              style: AppTextStyles.headlineMedium),
+          const SizedBox(height: 8),
+          Text(
+            isGroup
+                ? 'Enter the 6-character group invite code.'
+                : 'Enter the 6-character trip code.',
+            style: AppTextStyles.bodyLarge
+                .copyWith(color: AppColors.onSurfaceMuted),
+          ),
+          const SizedBox(height: 20),
+          AppTextField(
+            label: 'Code',
+            controller: _controller,
+            hintText: isGroup ? 'ABC123' : 'XYZ789',
+            validator: isGroup
+                ? Validators.validateInviteCode
+                : Validators.validateRoomCode,
+            textCapitalization: TextCapitalization.characters,
+            maxLength: 6,
+            onSubmitted: (_) => _submit(),
+          ),
+          const SizedBox(height: 20),
+          Row(
             children: [
-              const Icon(LucideIcons.route, color: AppColors.primary, size: 24),
-              const SizedBox(width: 14),
               Expanded(
-                child: Text(room.name,
-                    style: AppTextStyles.headlineSmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                child: ElevatedButton(
+                  style: LakeButtons.quiet,
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                isActive ? 'Live' : isPending ? 'Not started' : 'Ended',
-                style: AppTextStyles.bodySmall.copyWith(
-                    color: isActive ? AppColors.success : AppColors.onSurfaceMuted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _submit,
+                  child: const Text('Join'),
+                ),
               ),
-              const SizedBox(width: 8),
-              const Icon(LucideIcons.chevronRight,
-                  color: AppColors.onSurfaceMuted, size: 20),
             ],
           ),
-        ),
+        ],
       ),
     );
   }

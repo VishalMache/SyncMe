@@ -1,121 +1,64 @@
-// Shared pieces of the Lake design kit.
+// Shared pieces of the Signal design system.
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_text_styles.dart';
 
-/// Illustrations that stand in when a person or group has no photo.
-class LakeArt {
-  static String _pick(String? id, int first, int count) =>
-      'assets/illustrations/${first + (id ?? '').hashCode.abs() % count}.webp';
-
-  /// One of four illustrated faces. The same id always gets the same face.
-  static String avatar(String? id) => _pick(id, 0, 4);
-
-  /// One of two group covers.
-  static String cover(String? id) => _pick(id, 4, 2);
-
-  /// A photo from the network, or the illustration when there is none.
-  static Widget image(String? url, String fallback) => url == null
-      ? Image.asset(fallback, fit: BoxFit.cover)
-      : Image.network(url,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Image.asset(fallback, fit: BoxFit.cover));
-}
-
 const lakeShadow = [
-  BoxShadow(color: Color(0x1F18191B), blurRadius: 18, offset: Offset(0, 6)),
+  BoxShadow(color: Color(0x24101312), blurRadius: 16, offset: Offset(0, 4)),
 ];
 
-/// The SyncMe mark: a route of three points that ends in a map pin.
+/// One or two letters for a name: "Asha Rao" gives AR.
+String lakeInitials(String? name) {
+  final parts =
+      (name ?? '').trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+  if (parts.isEmpty) return '';
+  return parts.take(2).map((p) => p.characters.first.toUpperCase()).join();
+}
+
+/// The SyncMe logo, exactly as drawn by its owner.
 class LakeLogo extends StatelessWidget {
   final double size;
   const LakeLogo({super.key, this.size = 30});
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size.square(size), painter: const _LogoPainter());
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.zero,
+        child: Image.asset('assets/images/logo.png',
+            width: size, height: size, fit: BoxFit.cover),
+      );
 }
 
-class _LogoPainter extends CustomPainter {
-  const _LogoPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 192);
-    final coral = Paint()
-      ..color = AppColors.primary
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7;
-    final ink = Paint()
-      ..color = AppColors.onSurface
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
-      ..strokeCap = StrokeCap.round;
-    const points = [Offset(16, 173), Offset(61, 102), Offset(98, 146)];
-    canvas.drawPath(
-      Path()
-        ..moveTo(16, 173)
-        ..lineTo(61, 102)
-        ..lineTo(98, 146)
-        ..lineTo(132, 111),
-      coral,
-    );
-    for (final point in points) {
-      canvas.drawCircle(point, 12, Paint()..color = AppColors.onSurface);
-    }
-    canvas.drawPath(
-      Path()
-        ..moveTo(132, 110)
-        ..quadraticBezierTo(96, 61, 96, 39)
-        ..arcToPoint(const Offset(168, 39),
-            radius: const Radius.circular(36), largeArc: true)
-        ..quadraticBezierTo(168, 61, 132, 110)
-        ..close(),
-      ink,
-    );
-    canvas.drawCircle(const Offset(132, 39), 16, ink);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// White pill with the logo and the app name.
+/// The logo and the app name in one line.
 class LakeBrand extends StatelessWidget {
-  const LakeBrand({super.key});
+  final Color color;
+  const LakeBrand({super.key, this.color = AppColors.onSurface});
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: lakeShadow,
-      ),
-      child: Row(
+  Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const LakeLogo(size: 28),
+          const LakeLogo(size: 32),
           const SizedBox(width: 8),
           Text('SyncMe',
-              style: AppTextStyles.headlineMedium
-                  .copyWith(fontWeight: FontWeight.w800, fontSize: 20)),
+              style: AppTextStyles.headlineMedium.copyWith(
+                  fontWeight: FontWeight.w800, fontSize: 20, color: color)),
         ],
-      ),
-    );
-  }
+      );
 }
 
-/// Round white button that floats over a map or a page.
+/// Square white button with round corners that floats over a map.
 class LakeRoundButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+  final bool active;
   const LakeRoundButton(
-      {super.key, required this.icon, required this.label, this.onTap});
+      {super.key,
+      required this.icon,
+      required this.label,
+      this.onTap,
+      this.active = false});
 
   @override
   Widget build(BuildContext context) {
@@ -123,18 +66,20 @@ class LakeRoundButton extends StatelessWidget {
       message: label,
       child: Container(
         width: 48, height: 48,
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
+        decoration: BoxDecoration(
+          color: active ? AppColors.onSurface : Colors.white,
+          borderRadius: BorderRadius.circular(16),
           boxShadow: lakeShadow,
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            customBorder: const CircleBorder(),
+            borderRadius: BorderRadius.circular(16),
             onTap: onTap,
             child: Icon(icon,
-                color: AppColors.onSurface, size: 22, semanticLabel: label),
+                color: active ? Colors.white : AppColors.onSurface,
+                size: 22,
+                semanticLabel: label),
           ),
         ),
       ),
@@ -149,10 +94,10 @@ class LakeHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
         child: Container(
-          width: 52, height: 5,
-          margin: const EdgeInsets.only(top: 10, bottom: 14),
+          width: 36, height: 4,
+          margin: const EdgeInsets.only(top: 10, bottom: 16),
           decoration: BoxDecoration(
-            color: const Color(0xFFC9CDD2),
+            color: AppColors.border,
             borderRadius: BorderRadius.circular(3),
           ),
         ),
@@ -161,27 +106,43 @@ class LakeHandle extends StatelessWidget {
 
 /// Button looks that the theme does not cover.
 class LakeButtons {
-  /// Black pill with white text: the second main action on a page.
+  /// Black with white text: the second main action on a page.
   static final dark = ElevatedButton.styleFrom(
     backgroundColor: AppColors.onSurface,
     foregroundColor: Colors.white,
   );
 
-  /// Red pill: only for SOS and for actions that delete.
+  /// Red: only for SOS and for actions that delete.
   static final danger = ElevatedButton.styleFrom(
     backgroundColor: AppColors.error,
     foregroundColor: Colors.white,
   );
 
-  /// Light grey pill for the quiet choice in a sheet (Cancel, Close).
+  /// Light grey for the quiet choice in a sheet (Cancel, Close).
   static final quiet = ElevatedButton.styleFrom(
     backgroundColor: AppColors.row,
     foregroundColor: AppColors.onSurface,
   );
 }
 
-/// A page of the app: soft peach light at the top, round back button,
-/// title in the middle, and one optional widget on the right.
+/// The button pinned to the bottom of a page. It moves up with the keyboard,
+/// which would cover a plain `bottomNavigationBar`.
+class LakeBottom extends StatelessWidget {
+  final Widget child;
+  const LakeBottom({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: child,
+        ),
+      );
+}
+
+/// A page of the app: white, a plain back arrow, and a large title on the left.
 class LakePage extends StatelessWidget {
   final String? title;
   final Widget? trailing;
@@ -201,62 +162,48 @@ class LakePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final canPop = showBack && Navigator.of(context).canPop();
     return Scaffold(
-      backgroundColor: AppColors.surfaceVariant,
+      backgroundColor: AppColors.background,
       bottomNavigationBar: bottom == null
           ? null
-          : SafeArea(
-              minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: bottom!,
-            ),
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment.topLeft,
-            radius: 0.9,
-            colors: [Color(0xFFFFEADF), AppColors.surfaceVariant],
-          ),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              if (title != null || canPop || trailing != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                  child: SizedBox(
-                    height: 48,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        if (title != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 60),
-                            child: Text(
-                              title!,
-                              style: AppTextStyles.headlineMedium,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        if (canPop)
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: LakeRoundButton(
-                              icon: LucideIcons.arrowLeft,
-                              label: 'Back',
-                              onTap: () => Navigator.of(context).maybePop(),
-                            ),
-                          ),
-                        if (trailing != null)
-                          Align(
-                              alignment: Alignment.centerRight, child: trailing),
-                      ],
-                    ),
+          : LakeBottom(child: bottom!),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (canPop || trailing != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 12, 0),
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    children: [
+                      if (canPop)
+                        IconButton(
+                          tooltip: 'Back',
+                          icon: const Icon(LucideIcons.arrowLeft,
+                              color: AppColors.onSurface),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                      const Spacer(),
+                      ?trailing,
+                    ],
                   ),
                 ),
-              Expanded(child: body),
-            ],
-          ),
+              ),
+            if (title != null)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                    20, canPop || trailing != null ? 4 : 24, 20, 16),
+                child: Text(
+                  title!,
+                  style: AppTextStyles.displayLarge,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            Expanded(child: body),
+          ],
         ),
       ),
     );
@@ -274,9 +221,9 @@ class LakeLabel extends StatelessWidget {
         child: Text(
           text.toUpperCase(),
           style: AppTextStyles.labelSmall.copyWith(
-            color: AppColors.onSurface,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.6,
+            color: AppColors.onSurfaceMuted,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.8,
           ),
         ),
       );
@@ -293,14 +240,14 @@ class LakeCard extends StatelessWidget {
     required this.child,
     this.onTap,
     this.padding = const EdgeInsets.all(16),
-    this.color = Colors.white,
+    this.color = AppColors.row,
   });
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: color,
-      borderRadius: BorderRadius.circular(19),
+      borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -328,7 +275,7 @@ class LakeRow extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
-    this.color = Colors.white,
+    this.color = AppColors.row,
     this.iconColor = AppColors.primary,
   });
 
@@ -370,53 +317,90 @@ class LakeRow extends StatelessWidget {
   }
 }
 
-/// Round photo with a white edge. Shows an illustration when there is no photo.
+/// Round photo. Without a photo: the initials on the colour of this person.
 class LakeAvatar extends StatelessWidget {
   final String? url;
   final String? id;
+  final String? name;
   final double size;
-  final Color ring;
+  final Color? ring;
   const LakeAvatar(
-      {super.key, this.url, this.id, this.size = 44, this.ring = Colors.white});
+      {super.key, this.url, this.id, this.name, this.size = 44, this.ring});
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size, height: size,
-        padding: EdgeInsets.all(size > 60 ? 4 : 2.5),
-        decoration: BoxDecoration(color: ring, shape: BoxShape.circle),
-        child: ClipOval(child: LakeArt.image(url, LakeArt.avatar(id))),
-      );
+  Widget build(BuildContext context) {
+    final initials = lakeInitials(name);
+    final letters = Container(
+      color: AppColors.person(id),
+      alignment: Alignment.center,
+      child: initials.isEmpty
+          ? Icon(LucideIcons.user, color: Colors.white, size: size * 0.5)
+          : Text(initials,
+              style: TextStyle(
+                  fontFamily: AppTextStyles.title,
+                  fontWeight: FontWeight.w800,
+                  fontSize: size * 0.36,
+                  color: Colors.white)),
+    );
+    return Container(
+      width: size, height: size,
+      padding: EdgeInsets.all(ring == null ? 0 : size > 60 ? 4 : 2.5),
+      decoration: BoxDecoration(color: ring, shape: BoxShape.circle),
+      child: ClipOval(
+        child: url == null || url!.isEmpty
+            ? letters
+            : Image.network(url!,
+                fit: BoxFit.cover, errorBuilder: (_, _, _) => letters),
+      ),
+    );
+  }
 }
 
-/// Small coloured word: Live, Paused, Owner.
+/// Picture of a group. Without a picture: a colour block with the first letter.
+class LakeCover extends StatelessWidget {
+  final String? url;
+  final String? id;
+  final String? name;
+  final double radius;
+  const LakeCover({super.key, this.url, this.id, this.name, this.radius = 16});
+
+  @override
+  Widget build(BuildContext context) {
+    final block = LayoutBuilder(
+      builder: (context, box) => Container(
+        color: AppColors.person(id),
+        alignment: Alignment.center,
+        child: Text(lakeInitials(name).characters.take(1).toString(),
+            style: TextStyle(
+                fontFamily: AppTextStyles.title,
+                fontWeight: FontWeight.w800,
+                fontSize: box.biggest.shortestSide * 0.46,
+                color: Colors.white)),
+      ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: url == null || url!.isEmpty
+          ? block
+          : Image.network(url!,
+              fit: BoxFit.cover, errorBuilder: (_, _, _) => block),
+    );
+  }
+}
+
+/// Small grey word next to a name: Owner.
 class LakePill extends StatelessWidget {
   final String text;
-  final Color color;
-  final Color background;
-  const LakePill(this.text,
-      {super.key,
-      this.color = AppColors.success,
-      this.background = const Color(0xFFDFF3E6)});
-
-  const LakePill.muted(this.text, {super.key})
-      : color = AppColors.onSurfaceMuted,
-        background = AppColors.row;
-
-  const LakePill.warm(this.text, {super.key})
-      : color = AppColors.tintText,
-        background = AppColors.tint;
-
-  const LakePill.danger(this.text, {super.key})
-      : color = Colors.white,
-        background = AppColors.error;
+  const LakePill.muted(this.text, {super.key});
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-            color: background, borderRadius: BorderRadius.circular(20)),
+            color: AppColors.row, borderRadius: BorderRadius.circular(8)),
         child: Text(text,
-            style: AppTextStyles.labelMedium.copyWith(color: color)),
+            style: AppTextStyles.labelMedium
+                .copyWith(color: AppColors.onSurfaceMuted)),
       );
 }
 
@@ -447,8 +431,8 @@ class LakeState extends StatelessWidget {
             Container(
               width: 72, height: 72,
               decoration: BoxDecoration(
-                color: AppColors.tint,
-                borderRadius: BorderRadius.circular(22),
+                color: AppColors.row,
+                borderRadius: BorderRadius.circular(20),
               ),
               child: Icon(icon, color: AppColors.primary, size: 30),
             ),

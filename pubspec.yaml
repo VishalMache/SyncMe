@@ -89,7 +89,6 @@ flutter:
   assets:
     - assets/fonts/
     - assets/images/
-    - assets/illustrations/
     - assets/map_style_silver.json
     - PRIVACY_POLICY.md
     - TERMS_OF_SERVICE.md

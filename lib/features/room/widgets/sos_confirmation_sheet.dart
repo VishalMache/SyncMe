@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/lake.dart';
@@ -28,6 +29,7 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   bool _isCancelled = false;
+  int _secondsLeft = 3;
 
   @override
   void initState() {
@@ -37,11 +39,23 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
       vsync: this,
       duration: const Duration(seconds: 3),
     );
-    
+
+    // One strong tick per second, so the countdown is felt in a pocket too.
+    HapticFeedback.heavyImpact().ignore();
+    _controller.addListener(() {
+      final left = (3 - _controller.value * 3).ceil();
+      if (left == _secondsLeft) return;
+      _secondsLeft = left;
+      if (left > 0) HapticFeedback.heavyImpact().ignore();
+    });
+
     _controller.forward().then((_) {
       if (!_isCancelled && mounted) {
+        _isCancelled = true;
+        HapticFeedback.vibrate().ignore();
+        // Close first: the trigger may open a sheet of its own.
+        Navigator.pop(context);
         widget.onTrigger();
-        Navigator.pop(context); // Close sheet after trigger
       }
     });
   }
@@ -65,6 +79,7 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
     _controller.stop();
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
+    HapticFeedback.vibrate().ignore();
     widget.onTrigger();
     callEmergency(messenger);
   }
@@ -75,13 +90,7 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Sending SOS Alert...', style: AppTextStyles.displayMedium),
-        const SizedBox(height: 8),
-        Text(
-          'Everyone on this trip will be alerted. This does not call emergency services.',
-          style:
-              AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted),
-        ),
+        const Text('Sending SOS in', style: AppTextStyles.displayMedium),
         const SizedBox(height: 20),
         Center(
           child: AnimatedBuilder(
@@ -90,22 +99,33 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
               alignment: Alignment.center,
               children: [
                 SizedBox(
-                  width: 88,
-                  height: 88,
+                  width: 148,
+                  height: 148,
                   child: CircularProgressIndicator(
                     value: 1.0 - _controller.value,
-                    strokeWidth: 7,
+                    strokeWidth: 8,
+                    strokeCap: StrokeCap.round,
                     color: AppColors.error,
                     backgroundColor: AppColors.row,
                   ),
                 ),
                 Text(
                   '${(3 - (_controller.value * 3)).ceil()}',
-                  style: AppTextStyles.displayLarge.copyWith(fontSize: 36),
+                  style: AppTextStyles.displayLarge.copyWith(
+                      fontSize: 72,
+                      height: 1,
+                      letterSpacing: -2,
+                      color: AppColors.error),
                 ),
               ],
             ),
           ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'Everyone on this trip will be alerted. This does not call emergency services.',
+          style:
+              AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted),
         ),
         const SizedBox(height: 20),
         ElevatedButton.icon(
@@ -115,10 +135,13 @@ class _SosConfirmationSheetState extends State<SosConfirmationSheet>
           label: const Text('Send now and call $emergencyNumber'),
         ),
         const SizedBox(height: 8),
+        // As large as the red button: stopping must be as easy as sending.
         ElevatedButton(
-          style: LakeButtons.quiet,
+          style: LakeButtons.quiet.copyWith(
+              minimumSize:
+                  const WidgetStatePropertyAll(Size.fromHeight(56))),
           onPressed: _cancel,
-          child: const Text('CANCEL'),
+          child: const Text('Cancel'),
         ),
       ],
     );

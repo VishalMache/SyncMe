@@ -24,41 +24,53 @@ class _InviteScreenState extends State<InviteScreen> {
     context.read<GroupBloc>().add(GroupInviteRequested(widget.groupId));
   }
 
+  void _share(String code) {
+    Share.share(
+      'Join my SyncMe group!\n\nCode: $code\nLink: ${_appLink(code)}',
+      subject: 'SyncMe group invite',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return LakePage(
-      title: 'Invite Members',
-      body: BlocBuilder<GroupBloc, GroupState>(
-        builder: (context, state) {
-          if (state is GroupLoading || state is GroupInitial) {
-            return const Center(
-                child: CircularProgressIndicator(color: AppColors.primary));
-          }
-
-          if (state is GroupError) {
-            return LakeState(
-              icon: LucideIcons.cloudOff,
-              title: state.message,
-              action: 'Retry',
-              onAction: () => context
-                  .read<GroupBloc>()
-                  .add(GroupInviteRequested(widget.groupId)),
-            );
-          }
-
-          if (state is! GroupInviteReady) return const SizedBox.shrink();
-
-          return _InviteBody(
-            inviteCode: state.inviteCode,
-            onRotate: () => context
-                .read<GroupBloc>()
-                .add(GroupInviteRotateRequested(widget.groupId)),
-          );
-        },
-      ),
+    return BlocBuilder<GroupBloc, GroupState>(
+      builder: (context, state) {
+        final code = state is GroupInviteReady ? state.inviteCode : null;
+        return LakePage(
+          title: 'Invite',
+          bottom: code == null
+              ? null
+              : ElevatedButton.icon(
+                  onPressed: () => _share(code),
+                  icon: const Icon(LucideIcons.share2, size: 20),
+                  label: const Text('Share invite link'),
+                ),
+          body: code != null
+              ? _InviteBody(
+                  inviteCode: code,
+                  onRotate: () => context
+                      .read<GroupBloc>()
+                      .add(GroupInviteRotateRequested(widget.groupId)),
+                )
+              : state is GroupError
+                  ? LakeState(
+                      icon: LucideIcons.cloudOff,
+                      title: state.message,
+                      action: 'Retry',
+                      onAction: () => context
+                          .read<GroupBloc>()
+                          .add(GroupInviteRequested(widget.groupId)),
+                    )
+                  : const Center(
+                      child: CircularProgressIndicator(
+                          color: AppColors.primary)),
+        );
+      },
     );
   }
 }
+
+String _appLink(String code) => 'com.syncme.app://join/group/$code';
 
 class _InviteBody extends StatefulWidget {
   final String inviteCode;
@@ -76,8 +88,6 @@ class _InviteBody extends StatefulWidget {
 class _InviteBodyState extends State<_InviteBody> {
   bool _copied = false;
 
-  String get _appLink => 'com.syncme.app://join/group/${widget.inviteCode}';
-
   void _copy() {
     Clipboard.setData(ClipboardData(text: widget.inviteCode));
     setState(() => _copied = true);
@@ -86,107 +96,92 @@ class _InviteBodyState extends State<_InviteBody> {
     });
   }
 
-  void _share() {
-    Share.share(
-      'Join my SyncMe group!\n\nCode: ${widget.inviteCode}\nLink: $_appLink',
-      subject: 'SyncMe group invite',
+  Future<void> _confirmRotate() async {
+    final yes = await lakeConfirm(
+      context,
+      title: 'Make a new code?',
+      text: 'The current code and link stop working. Members stay in the group.',
+      yes: 'Make new code',
     );
-  }
-
-  void _confirmRotate() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Make a new code?'),
-        content: const Text(
-            'The current code and link stop working. Members stay in the group.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              widget.onRotate();
-            },
-            child: const Text('Make new code'),
-          ),
-        ],
-      ),
-    );
+    if (yes && mounted) widget.onRotate();
   }
 
   @override
   Widget build(BuildContext context) {
+    final muted =
+        AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       children: [
-        const Center(child: LakeLabel('Scan to join')),
-        Center(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(19),
-            ),
-            child: QrImageView(
-              data: _appLink,
-              version: QrVersions.auto,
-              size: 168,
-              backgroundColor: Colors.white,
-              eyeStyle: const QrEyeStyle(
-                  eyeShape: QrEyeShape.square, color: AppColors.onSurface),
-              dataModuleStyle: const QrDataModuleStyle(
-                  dataModuleShape: QrDataModuleShape.square,
-                  color: AppColors.onSurface),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        const Center(child: LakeLabel('Group code')),
+        const LakeLabel('Group code'),
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Same width as the copy button, so the code stays in the middle.
-            const SizedBox(width: 48),
-            Flexible(
+            Expanded(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: SelectableText(widget.inviteCode,
-                    style: AppTextStyles.displayLarge),
+                alignment: Alignment.centerLeft,
+                child: SelectableText(
+                  widget.inviteCode,
+                  style: AppTextStyles.inviteCode
+                      .copyWith(fontSize: 44, height: 1.1, letterSpacing: 6),
+                ),
               ),
             ),
-            IconButton(
+            const SizedBox(width: 12),
+            ElevatedButton.icon(
               onPressed: _copy,
-              tooltip: 'Copy Code',
-              icon: Icon(_copied ? LucideIcons.circleCheck : LucideIcons.copy,
-                  size: 22,
-                  color: _copied ? AppColors.success : AppColors.onSurface),
+              style: LakeButtons.quiet.copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+                padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 16)),
+              ),
+              icon: Icon(_copied ? LucideIcons.check : LucideIcons.copy,
+                  size: 18),
+              label: Text(_copied ? 'Copied' : 'Copy'),
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Works until you make a new code',
-          textAlign: TextAlign.center,
-          style:
-              AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted),
+        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            children: [
+              QrImageView(
+                data: _appLink(widget.inviteCode),
+                version: QrVersions.auto,
+                size: 200,
+                padding: EdgeInsets.zero,
+                backgroundColor: Colors.white,
+                eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square, color: AppColors.onSurface),
+                dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: AppColors.onSurface),
+              ),
+              const SizedBox(height: 16),
+              Text('Scan to join', style: muted),
+            ],
+          ),
         ),
-        const SizedBox(height: 32),
-        ElevatedButton.icon(
-          onPressed: _share,
-          icon: const Icon(LucideIcons.share2, size: 20),
-          label: const Text('Share Invite Link'),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: _confirmRotate,
+            style: TextButton.styleFrom(
+                foregroundColor: AppColors.onSurface,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(48, 48)),
+            child: const Text('Make a new code'),
+          ),
         ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: _confirmRotate,
-          style: TextButton.styleFrom(
-              foregroundColor: AppColors.tintText,
-              minimumSize: const Size.fromHeight(48)),
-          child: const Text('Make a new code'),
-        ),
+        Text('Shared it with the wrong person? The old code stops working.',
+            style: muted),
       ],
     );
   }

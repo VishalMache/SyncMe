@@ -44,13 +44,18 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
     return LakePage(
       title: 'Members',
       bottom: ElevatedButton.icon(
-        onPressed: () => context.push('/group/${widget.groupId}/invite'),
+        // The invite page uses the same bloc, so load the members again after.
+        onPressed: () async {
+          await context.push('/group/${widget.groupId}/invite');
+          if (mounted) _reload();
+        },
+        style: LakeButtons.dark,
         icon: const Icon(LucideIcons.userPlus, size: 20),
-        label: const Text('Invite More Members'),
+        label: const Text('Invite people'),
       ),
       body: BlocBuilder<GroupBloc, GroupState>(
         builder: (context, state) {
-          if (state is GroupLoading || state is GroupInitial) {
+          if (state is! GroupLoaded && state is! GroupError) {
             return const Center(
                 child: CircularProgressIndicator(color: AppColors.primary));
           }
@@ -64,40 +69,33 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
             );
           }
 
-          if (state is! GroupLoaded) return const SizedBox.shrink();
+          if (state is! GroupLoaded) return const SizedBox.shrink(); // Not reached.
 
           final group = state.group;
           final isOwner = group.ownerId == _currentUid;
 
-          final members = state.members.where((m) {
-            if (_searchQuery.isEmpty) return true;
-            return (m.displayName ?? '').toLowerCase().contains(_searchQuery.toLowerCase());
-          }).toList();
-
-          final groupAdmins = members.where((m) => m.userId == group.ownerId).toList();
-          final participants = members.where((m) => m.userId != group.ownerId).toList();
-
-          Widget tile(MemberModel m) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _MemberTile(
-                  member: m,
-                  isOwner: isOwner,
-                  isCurrentUser: m.userId == _currentUid,
-                  groupOwnerId: group.ownerId,
-                  onRemove: () => _confirmRemove(context, m),
-                ),
-              );
+          // The owner comes first, then everybody else.
+          final members = [
+            for (final owner in [true, false])
+              ...state.members.where((m) =>
+                  (m.userId == group.ownerId) == owner &&
+                  (m.displayName ?? '')
+                      .toLowerCase()
+                      .contains(_searchQuery.toLowerCase())),
+          ];
 
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: TextField(
                   controller: _searchController,
                   onChanged: (v) => setState(() => _searchQuery = v),
                   style: AppTextStyles.bodyLarge,
                   decoration: InputDecoration(
-                    hintText: 'Search group members...',
+                    hintText: 'Search ${state.members.length} '
+                        '${state.members.length == 1 ? 'member' : 'members'}',
                     hintStyle: AppTextStyles.bodyLarge
                         .copyWith(color: AppColors.onSurfaceMuted),
                     prefixIcon: const Icon(LucideIcons.search,
@@ -108,31 +106,34 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: () async => _reload(),
-                  child: members.isEmpty
-                      ? LakeState(
-                          icon: _searchQuery.isEmpty
-                              ? LucideIcons.users
-                              : LucideIcons.searchX,
-                          title: _searchQuery.isEmpty ? 'No Members' : 'No Results',
-                          text: _searchQuery.isEmpty
-                              ? 'Invite members to join this group.'
-                              : 'No members match "$_searchQuery".',
-                        )
-                      : ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                          children: [
-                            if (groupAdmins.isNotEmpty) ...[
-                              const LakeLabel('Owner'),
-                              ...groupAdmins.map(tile),
-                              const SizedBox(height: 16),
-                            ],
-                            if (participants.isNotEmpty) ...[
-                              LakeLabel('Participants (${participants.length})'),
-                              ...participants.map(tile),
-                            ],
-                          ],
-                        ),
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    itemCount: members.isEmpty ? 1 : members.length,
+                    separatorBuilder: (_, _) => const Divider(),
+                    itemBuilder: (context, i) {
+                      if (members.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: Text(
+                            _searchQuery.isEmpty
+                                ? 'Nobody here yet. Invite people to join this group.'
+                                : 'Nobody matches "$_searchQuery".',
+                            style: AppTextStyles.bodyLarge
+                                .copyWith(color: AppColors.onSurfaceMuted),
+                          ),
+                        );
+                      }
+                      final m = members[i];
+                      return _MemberTile(
+                        member: m,
+                        isOwner: isOwner,
+                        isCurrentUser: m.userId == _currentUid,
+                        groupOwnerId: group.ownerId,
+                        onRemove: () => _confirmRemove(context, m),
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
@@ -143,38 +144,15 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
   }
 
   Future<void> _confirmRemove(BuildContext context, MemberModel member) async {
-    final confirmed = await showLakeSheet<bool>(
+    final confirmed = await lakeConfirm(
       context,
-      builder: (sheet) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Remove Member', style: AppTextStyles.displayMedium),
-          const SizedBox(height: 8),
-          Text(
-            'Remove ${member.displayName ?? "this member"} from the group?',
-            style: AppTextStyles.bodyLarge
-                .copyWith(color: AppColors.onSurfaceMuted),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            style: LakeButtons.danger,
-            onPressed: () => Navigator.pop(sheet, true),
-            child: const Text('Remove'),
-          ),
-          const SizedBox(height: 4),
-          TextButton(
-            onPressed: () => Navigator.pop(sheet, false),
-            style: TextButton.styleFrom(
-                foregroundColor: AppColors.onSurface,
-                minimumSize: const Size.fromHeight(48)),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
+      title: 'Remove member',
+      text: 'Remove ${member.displayName ?? "this member"} from the group?',
+      yes: 'Remove',
+      danger: true,
     );
 
-    if (confirmed == true && context.mounted) {
+    if (confirmed && context.mounted) {
       context.read<GroupBloc>().add(GroupMemberRemoveRequested(groupId: widget.groupId, userId: member.userId));
     }
   }
@@ -198,19 +176,43 @@ class _MemberTile extends StatelessWidget {
         ? 'SyncMe User'
         : member.displayName!;
 
-    return LakeRow(
-      leading: LakeAvatar(url: member.avatarUrl, id: member.userId, size: 48),
-      title: isCurrentUser ? '$name · You' : name,
-      subtitle: isGroupOwner ? 'Owner' : 'Member',
-      // Only the owner can remove other people.
-      trailing: isOwner && !isCurrentUser && !isGroupOwner
-          ? IconButton(
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 68),
+      child: Row(
+        children: [
+          LakeAvatar(
+              url: member.avatarUrl, id: member.userId, name: name, size: 44),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text.rich(
+              TextSpan(text: name, children: [
+                if (isCurrentUser)
+                  const TextSpan(
+                      text: ' · You',
+                      style: TextStyle(
+                          color: AppColors.onSurfaceMuted,
+                          fontWeight: FontWeight.w500)),
+              ]),
+              style: AppTextStyles.headlineSmall.copyWith(fontSize: 16),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (isGroupOwner) const LakePill.muted('Owner'),
+          // Only the owner can remove other people.
+          if (isOwner && !isCurrentUser && !isGroupOwner)
+            TextButton(
               onPressed: onRemove,
-              tooltip: 'Remove',
-              icon: const Icon(LucideIcons.circleMinus,
-                  color: AppColors.error, size: 22),
-            )
-          : null,
+              style: TextButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  padding: const EdgeInsets.only(left: 12),
+                  alignment: Alignment.centerRight,
+                  minimumSize: const Size(48, 48)),
+              child: const Text('Remove'),
+            ),
+        ],
+      ),
     );
   }
 }

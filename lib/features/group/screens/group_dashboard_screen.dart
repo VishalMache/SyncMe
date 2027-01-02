@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../bloc/group_bloc.dart';
 import '../model/group_model.dart';
@@ -13,39 +14,6 @@ import '../../room/model/room_model.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/lake.dart';
-
-/// Sheet that asks before something is deleted. Gives true on "Delete".
-Future<bool?> _confirmDelete(BuildContext context,
-    {required String title, required String text}) {
-  return showLakeSheet<bool>(
-    context,
-    builder: (sheet) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(title, style: AppTextStyles.displayMedium),
-        const SizedBox(height: 8),
-        Text(text,
-            style: AppTextStyles.bodyLarge
-                .copyWith(color: AppColors.onSurfaceMuted)),
-        const SizedBox(height: 20),
-        ElevatedButton(
-          style: LakeButtons.danger,
-          onPressed: () => Navigator.pop(sheet, true),
-          child: const Text('Delete'),
-        ),
-        const SizedBox(height: 4),
-        TextButton(
-          onPressed: () => Navigator.pop(sheet, false),
-          style: TextButton.styleFrom(
-              foregroundColor: AppColors.onSurface,
-              minimumSize: const Size.fromHeight(48)),
-          child: const Text('Cancel'),
-        ),
-      ],
-    ),
-  );
-}
 
 class GroupDashboardScreen extends StatefulWidget {
   final String groupId;
@@ -70,13 +38,15 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
   }
 
   Future<void> _deleteRoom(String roomId) async {
-    final confirm = await _confirmDelete(
+    final confirm = await lakeConfirm(
       context,
-      title: 'Delete History',
+      title: 'Delete this trip?',
       text:
           'Are you sure you want to delete this trip and all its history? This action cannot be undone.',
+      yes: 'Delete',
+      danger: true,
     );
-    if (confirm == true && mounted) {
+    if (confirm && mounted) {
       setState(() {
         _rooms = _rooms.where((r) => r.id != roomId).toList();
       });
@@ -125,7 +95,91 @@ class _GroupDashboardScreenState extends State<GroupDashboardScreen> {
           },
         ),
       ],
-      child: LakePage(title: 'Group', body: _buildBody()),
+      child: LakePage(
+        trailing: _group == null
+            ? null
+            : IconButton(
+                onPressed: _showSettingsSheet,
+                tooltip: 'Group settings',
+                icon: const Icon(LucideIcons.ellipsis,
+                    color: AppColors.onSurface, size: 24),
+              ),
+        bottom: _group == null
+            ? null
+            : ElevatedButton(
+                onPressed: _startTrip,
+                child: const Text('Start a trip'),
+              ),
+        body: _buildBody(),
+      ),
+    );
+  }
+
+  Future<void> _startTrip() async {
+    await context.push('/room/create?groupId=${widget.groupId}');
+    if (mounted) {
+      context.read<RoomBloc>().add(GroupRoomsLoadRequested(widget.groupId));
+    }
+  }
+
+  /// The owner can delete the group. Everybody else can leave it.
+  void _showSettingsSheet() {
+    final group = _group;
+    if (group == null) return;
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final isOwner = group.ownerId == uid;
+    showLakeSheet(
+      context,
+      builder: (ctx) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Group settings', style: AppTextStyles.headlineMedium),
+          const SizedBox(height: 16),
+          if (isOwner)
+            LakeRow(
+              icon: LucideIcons.trash2,
+              iconColor: AppColors.error,
+              title: 'Delete group',
+              subtitle: 'Removes the group for everyone',
+              onTap: () async {
+                Navigator.pop(ctx);
+                final confirm = await lakeConfirm(
+                  context,
+                  title: 'Delete this group?',
+                  text:
+                      'Are you sure you want to delete this group? All history, members, and trips will be lost. This cannot be undone.',
+                  yes: 'Delete',
+                  danger: true,
+                );
+                if (confirm && mounted) {
+                  context
+                      .read<GroupBloc>()
+                      .add(GroupDeleteRequested(widget.groupId));
+                }
+              },
+            )
+          else
+            LakeRow(
+              icon: LucideIcons.logOut,
+              title: 'Leave group',
+              subtitle: 'You can join again with the group code',
+              onTap: () async {
+                Navigator.pop(ctx);
+                final confirm = await lakeConfirm(
+                  context,
+                  title: 'Leave group',
+                  text: 'Are you sure you want to leave "${group.name}"?',
+                  yes: 'Leave',
+                );
+                if (confirm && mounted && uid != null) {
+                  context.read<GroupBloc>().add(GroupMemberRemoveRequested(
+                      groupId: widget.groupId, userId: uid));
+                }
+              },
+            ),
+        ],
+      ),
     );
   }
 
@@ -171,13 +225,6 @@ class _GroupDashboard extends StatelessWidget {
     required this.onDeleteRoom,
   });
 
-  Future<void> _startTrip(BuildContext context) async {
-    await context.push('/room/create?groupId=${group.id}');
-    if (context.mounted) {
-      context.read<RoomBloc>().add(GroupRoomsLoadRequested(group.id));
-    }
-  }
-
   /// Opens a page of this group and loads the group again on return.
   Future<void> _open(BuildContext context, String page) async {
     await context.push('/group/${group.id}/$page');
@@ -189,7 +236,7 @@ class _GroupDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted =
-        AppTextStyles.bodyLarge.copyWith(color: AppColors.onSurfaceMuted);
+        AppTextStyles.bodyMedium.copyWith(color: AppColors.onSurfaceMuted);
     final members = '$memberCount ${memberCount == 1 ? 'member' : 'members'}';
 
     return RefreshIndicator(
@@ -199,93 +246,115 @@ class _GroupDashboard extends StatelessWidget {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        padding: const EdgeInsets.only(top: 4, bottom: 24),
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(30),
-            child: AspectRatio(
-              aspectRatio: 35 / 24,
-              child: LakeArt.image(group.avatarUrl, LakeArt.cover(group.id)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 64,
+                      child: LakeCover(
+                          url: group.avatarUrl,
+                          id: group.id,
+                          name: group.name,
+                          radius: 18),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(group.name,
+                              style: AppTextStyles.displayMedium,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis),
+                          const SizedBox(height: 2),
+                          Text(members, style: muted),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (group.description != null &&
+                    group.description!.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(group.description!,
+                      style: AppTextStyles.bodyLarge,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis),
+                ],
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _quiet(LucideIcons.userPlus, 'Invite',
+                          () => _open(context, 'invite')),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _quiet(LucideIcons.users, 'Members',
+                          () => _open(context, 'members')),
+                    ),
+                  ],
+                ),
+                // Tap the line to copy the code without opening the invite page.
+                if (group.inviteCode != null)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: group.inviteCode!));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Invite code copied'),
+                            duration: Duration(seconds: 1)),
+                      );
+                    },
+                    child: SizedBox(
+                      height: 48,
+                      child: Row(
+                        children: [
+                          Text('Group code ', style: muted),
+                          Flexible(
+                            child: Text(group.inviteCode!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.labelLarge
+                                    .copyWith(letterSpacing: 1.5)),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(LucideIcons.copy,
+                              size: 16,
+                              color: AppColors.onSurfaceMuted,
+                              semanticLabel: 'Copy code'),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox(height: 20),
+                const SizedBox(height: 12),
+                const LakeLabel('Trips'),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: Text(group.name,
-                    style: AppTextStyles.displayLarge,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
-              ),
-              IconButton(
-                onPressed: () => _showSettingsSheet(context),
-                tooltip: 'Group Settings',
-                icon: const Icon(LucideIcons.settings,
-                    color: AppColors.onSurface, size: 24),
-              ),
-            ],
-          ),
-          if (group.description != null && group.description!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(group.description!,
-                style: muted, maxLines: 2, overflow: TextOverflow.ellipsis),
-          ],
-          // Member count and invite code. Tap the line to copy the code.
-          InkWell(
-            onTap: group.inviteCode == null
-                ? null
-                : () {
-                    Clipboard.setData(ClipboardData(text: group.inviteCode!));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Invite code copied!'),
-                          duration: Duration(seconds: 1)),
-                    );
-                  },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                group.inviteCode == null
-                    ? members
-                    : '$members · ${group.inviteCode}',
-                style: muted,
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          ElevatedButton.icon(
-            onPressed: () => _startTrip(context),
-            icon: const Icon(LucideIcons.plus, size: 20),
-            label: const Text('Start Trip'),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _open(context, 'invite'),
-                  icon: const Icon(LucideIcons.share2, size: 20),
-                  label: const Text('Invite'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _open(context, 'members'),
-                  icon: const Icon(LucideIcons.users, size: 20),
-                  label: const Text('Members'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Text('Trips', style: AppTextStyles.headlineMedium),
-          const SizedBox(height: 12),
           ..._buildRoomList(context),
         ],
       ),
     );
   }
+
+  Widget _quiet(IconData icon, String label, VoidCallback onTap) =>
+      ElevatedButton.icon(
+        onPressed: onTap,
+        style: LakeButtons.quiet.copyWith(
+            minimumSize: const WidgetStatePropertyAll(Size(0, 52))),
+        icon: Icon(icon, size: 20),
+        label: Text(label),
+      );
 
   List<Widget> _buildRoomList(BuildContext context) {
     if (rooms.isNotEmpty) return _roomRows(rooms);
@@ -300,18 +369,12 @@ class _GroupDashboard extends StatelessWidget {
               return Column(children: _roomRows(filtered));
             }
           }
-          return LakeCard(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('No trips yet', style: AppTextStyles.headlineMedium),
-                const SizedBox(height: 8),
-                Text('Start your first trip to see each other on a live map.',
-                    style: AppTextStyles.bodyLarge
-                        .copyWith(color: AppColors.onSurfaceMuted)),
-              ],
-            ),
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+            child: Text(
+                'No trips yet. Start one to see each other on a live map.',
+                style: AppTextStyles.bodyLarge
+                    .copyWith(color: AppColors.onSurfaceMuted)),
           );
         },
       ),
@@ -320,90 +383,107 @@ class _GroupDashboard extends StatelessWidget {
 
   List<Widget> _roomRows(List<RoomModel> roomList) {
     final uid = Supabase.instance.client.auth.currentUser?.id;
-    return [
-      for (final room in roomList)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _RoomCard(
-            room: room,
-            onDelete: {room.createdBy, group.ownerId}.contains(uid)
-                ? () => onDeleteRoom(room.id)
-                : null,
-          ),
-        ),
-    ];
-  }
+    // Live trips first, then the ones not started, then the ended ones.
+    const order = ['active', 'pending'];
+    int rank(RoomModel r) {
+      final i = order.indexOf(r.status);
+      return i < 0 ? order.length : i;
+    }
 
-  void _showSettingsSheet(BuildContext context) {
-    showLakeSheet(
-      context,
-      builder: (ctx) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Group Settings', style: AppTextStyles.displayMedium),
-          const SizedBox(height: 16),
-          LakeRow(
-            color: AppColors.row,
-            icon: LucideIcons.trash2,
-            iconColor: AppColors.error,
-            title: 'Delete Group',
-            subtitle: 'Permanently remove this group',
-            onTap: () async {
-              Navigator.pop(ctx);
-              final confirm = await _confirmDelete(
-                context,
-                title: 'Delete Group',
-                text:
-                    'Are you sure you want to delete this group? All history, members, and trips will be lost. This cannot be undone.',
-              );
-              if (confirm == true && context.mounted) {
-                context.read<GroupBloc>().add(GroupDeleteRequested(group.id));
-              }
-            },
-          ),
-        ],
-      ),
-    );
+    final sorted = [
+      for (var i = 0; i <= order.length; i++)
+        ...roomList.where((r) => rank(r) == i),
+    ];
+    return [
+      for (final (i, room) in sorted.indexed) ...[
+        if (i > 0) const Divider(indent: 20, endIndent: 20),
+        _TripRow(
+          room: room,
+          onDelete: {room.createdBy, group.ownerId}.contains(uid)
+              ? () => onDeleteRoom(room.id)
+              : null,
+        ),
+      ],
+    ];
   }
 }
 
-class _RoomCard extends StatelessWidget {
+class _TripRow extends StatelessWidget {
   final RoomModel room;
   final VoidCallback? onDelete;
 
-  const _RoomCard({required this.room, required this.onDelete});
+  const _TripRow({required this.room, required this.onDelete});
 
   @override
   Widget build(BuildContext context) {
-    final status = room.status == 'active'
-        ? 'LIVE NOW'
-        : room.status == 'pending'
-            ? 'PENDING'
-            : 'FINISHED';
-    return LakeRow(
-      icon: room.status == 'active'
-          ? LucideIcons.radio
-          : room.status == 'pending'
-              ? LucideIcons.clock
-              : LucideIcons.map,
-      iconColor: room.status == 'active'
-          ? AppColors.success
-          : room.status == 'pending'
-              ? AppColors.primary
-              : AppColors.onSurfaceMuted,
-      title: room.name,
-      subtitle: room.roomCode == null ? status : '$status · ${room.roomCode}',
+    final live = room.status == 'active';
+    final ended = room.status == 'ended';
+    final meta = live
+        ? 'Live now'
+        : !ended
+            ? 'Not started'
+            : room.endedAt == null
+                ? 'Ended'
+                : 'Ended · ${DateFormat('d MMM').format(room.endedAt!.toLocal())}';
+    return InkWell(
       onTap: () => _handleTap(context),
-      trailing: onDelete != null && room.status == 'ended'
-          ? IconButton(
-              onPressed: onDelete,
-              tooltip: 'Delete',
-              icon: const Icon(LucideIcons.trash2,
-                  color: AppColors.error, size: 20),
-            )
-          : const Icon(LucideIcons.chevronRight,
-              color: AppColors.onSurfaceMuted, size: 20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 68),
+        child: Padding(
+          padding: EdgeInsets.only(
+              left: 20, right: onDelete != null && ended ? 8 : 20),
+          child: Row(
+            children: [
+              // Green: live. Hollow: not started. Grey: ended.
+              Container(
+                width: 12, height: 12,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: live
+                      ? AppColors.success
+                      : ended
+                          ? AppColors.border
+                          : AppColors.background,
+                  border: Border.all(
+                      width: 2,
+                      color: live ? AppColors.success : AppColors.border),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(room.name,
+                        style:
+                            AppTextStyles.headlineSmall.copyWith(fontSize: 16),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 2),
+                    Text(meta,
+                        style: AppTextStyles.bodySmall.copyWith(
+                            color: live
+                                ? AppColors.success
+                                : AppColors.onSurfaceMuted,
+                            fontWeight: live ? FontWeight.w600 : null)),
+                  ],
+                ),
+              ),
+              if (onDelete != null && ended)
+                IconButton(
+                  onPressed: onDelete,
+                  tooltip: 'Delete trip',
+                  icon: const Icon(LucideIcons.trash2,
+                      color: AppColors.onSurfaceMuted, size: 20),
+                ),
+              if (!(onDelete != null && ended))
+                const Icon(LucideIcons.chevronRight,
+                    color: AppColors.onSurfaceMuted, size: 20),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

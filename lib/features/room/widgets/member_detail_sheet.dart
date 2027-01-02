@@ -9,6 +9,42 @@ import '../../../core/widgets/lake.dart';
 import '../model/pin_state.dart';
 import '../model/room_member_model.dart';
 
+/// "850 m away" or "2.4 km away".
+String distanceText(double metres) => metres < 1000
+    ? '${metres.toStringAsFixed(0)} m away'
+    : '${(metres / 1000).toStringAsFixed(1)} km away';
+
+/// "Last seen 4 min ago" when the position is older than a minute, else null.
+String? lastSeenText(Map<String, dynamic> payload, {DateTime? now}) {
+  final seen = DateTime.tryParse(payload['timestamp'] as String? ?? '');
+  if (seen == null) return null;
+  final age = (now ?? DateTime.now()).difference(seen);
+  if (age.inMinutes < 1) return null;
+  if (age.inMinutes < 60) return 'Last seen ${age.inMinutes} min ago';
+  if (age.inHours < 24) return 'Last seen ${age.inHours} h ago';
+  return 'Last seen ${age.inDays} d ago';
+}
+
+/// Opens Google Maps with the way to a place. Only ever called from a tap,
+/// because it hands a position to another app.
+Future<void> openDirections(
+    ScaffoldMessengerState messenger, double lat, double lng) async {
+  var opened = false;
+  try {
+    opened = await launchUrl(
+      Uri.parse(
+          'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'),
+      mode: LaunchMode.externalApplication,
+    );
+  } catch (e) {
+    debugPrint('Maps did not open: $e');
+  }
+  if (!opened) {
+    messenger.showSnackBar(
+        const SnackBar(content: Text('Google Maps did not open.')));
+  }
+}
+
 /// Slide-up bottom sheet shown when a member pin is tapped.
 class MemberDetailSheet extends StatelessWidget {
   final RoomMemberModel? member;
@@ -61,21 +97,14 @@ class MemberDetailSheet extends StatelessWidget {
         currentUid: '', // show full info regardless of self
       );
 
+  double? get _lat => (payload['latitude'] as num?)?.toDouble();
+  double? get _lng => (payload['longitude'] as num?)?.toDouble();
+
   String? _distanceLabel() {
-    if (myLatLng == null) return null;
-    final lat = (payload['latitude'] as num?)?.toDouble();
-    final lng = (payload['longitude'] as num?)?.toDouble();
-    if (lat == null || lng == null) return null;
-    final metres = Geolocator.distanceBetween(
-      myLatLng!.latitude,
-      myLatLng!.longitude,
-      lat,
-      lng,
-    );
-    if (metres < 1000) {
-      return '${metres.toStringAsFixed(0)} m away';
-    }
-    return '${(metres / 1000).toStringAsFixed(1)} km away';
+    final (lat, lng) = (_lat, _lng);
+    if (myLatLng == null || lat == null || lng == null) return null;
+    return distanceText(Geolocator.distanceBetween(
+        myLatLng!.latitude, myLatLng!.longitude, lat, lng));
   }
 
   String _statusLabel() {
@@ -101,9 +130,11 @@ class MemberDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasPhone = member?.phone != null && member!.phone!.isNotEmpty;
+    final firstName = _displayName.trim().split(RegExp(r'\s+')).first;
     // Only the facts we really have go in the status line.
     final status = [
       _statusLabel(),
+      ?lastSeenText(payload),
       ?_distanceLabel(),
       if (_batteryPct != null) '$_batteryPct% battery',
     ].join(' · ');
@@ -112,36 +143,83 @@ class MemberDetailSheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_isSos) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: AppColors.error,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(LucideIcons.siren, color: Colors.white, size: 22),
+                const SizedBox(width: 12),
+                Text('Needs help',
+                    style: AppTextStyles.headlineSmall
+                        .copyWith(color: Colors.white)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
         Row(
           children: [
-            LakeAvatar(url: _avatarUrl, id: _userId, size: 56),
-            const SizedBox(width: 12),
+            LakeAvatar(
+                url: _avatarUrl, id: _userId, name: _displayName, size: 56),
+            const SizedBox(width: 14),
             Expanded(
-              child: Text(_displayName,
-                  style: AppTextStyles.displayLarge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_displayName,
+                      style: AppTextStyles.displayMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text(status,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodyMedium.copyWith(
+                          color: _isSos
+                              ? AppColors.error
+                              : AppColors.onSurfaceMuted)),
+                ],
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Text(status,
-            style: AppTextStyles.bodyLarge.copyWith(
-                color: _isSos ? AppColors.error : AppColors.onSurfaceMuted)),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         if (hasPhone)
           ElevatedButton.icon(
             onPressed: _call,
             icon: const Icon(LucideIcons.phone, size: 20),
-            label: Text('Call ${_displayName.split(' ').first}',
+            label: Text('Call $firstName',
                 maxLines: 1, overflow: TextOverflow.ellipsis),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('$firstName has not shared a phone number.',
+                style: AppTextStyles.bodyMedium
+                    .copyWith(color: AppColors.onSurfaceMuted)),
           ),
-        const SizedBox(height: 4),
-        TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.onSurface,
-            minimumSize: const Size.fromHeight(48),
+        if (_lat != null && _lng != null) ...[
+          const SizedBox(height: 8),
+          ElevatedButton.icon(
+            style: LakeButtons.quiet,
+            // The sheet closes first, so a failure message is not hidden.
+            onPressed: () {
+              final messenger = ScaffoldMessenger.of(context);
+              Navigator.of(context).pop();
+              openDirections(messenger, _lat!, _lng!);
+            },
+            icon: const Icon(LucideIcons.route, size: 20),
+            label: const Text('Directions'),
           ),
+        ],
+        const SizedBox(height: 8),
+        ElevatedButton(
+          style: LakeButtons.quiet,
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
         ),
